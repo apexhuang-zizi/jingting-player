@@ -1,7 +1,7 @@
 'use strict';
 // 自然音效
 // - 真实录音：Freesound 的 CC0 / CC-BY 录音，两个播放器交替淡入淡出，循环没有缝；可叠加、单独调音量、换一段、收藏
-// - 噪音：浏览器生成的白 / 粉红 / 棕色噪音，不用 Key
+// - 噪音：浏览器生成的白 / 粉红 / 棕色噪音，存成音频文件后用普通播放器循环，不用 Key
 // - 定时关闭；锁屏后靠播放进度事件推动循环和定时，不怕计时器被放慢
 (function () {
   const $ = s => document.querySelector(s);
@@ -17,23 +17,29 @@
   // ---------- 录音 ----------
   function channel(s) {
     if (channels[s.id]) return channels[s.id];
-    const players = [new Audio(), new Audio()];
     const saved = prefs ? prefs.get(s.id) : { volume: 0.7, pick: 0 };
-    const c = { s, list: null, page: 0, more: true, busy: false, pick: saved.pick, vol: saved.volume, players, cur: 0, on: false, handed: false, el: null };
+    const c = { s, list: null, page: 0, more: true, busy: false, pick: saved.pick, vol: saved.volume, cur: 0, on: false, handed: false, el: null };
+    c.players = makePlayers(c, p => { if (c.on && p.src) setCredit(c, '这段放不出来，点“换一段”试试。'); });
+    return (channels[s.id] = c);
+  }
+  // 两个普通播放器交替淡入淡出。熄屏后网页的计时器会被放慢，所以交接靠播放器自己的进度事件推动
+  function makePlayers(c, onError) {
+    const players = [new Audio(), new Audio()];
     players.forEach((p, i) => {
       p.preload = 'auto'; p.volume = 0;
-      p.addEventListener('error', () => { if (c.on && p.src && i === c.cur) setCredit(c, '这段放不出来，点“换一段”试试。'); });
+      p.addEventListener('error', () => { if (i === c.cur) onError(p); });
       p.addEventListener('timeupdate', () => { tickChannel(c); tickTimer(); });
-      // 万一交接没赶上（比如锁屏时），放完就直接换另一个从头放
+      // 万一交接没赶上，放完就直接换另一个从头放
       p.addEventListener('ended', () => {
         if (!c.on || i !== c.cur) return;
-        const q = c.players[1 - i];
-        if (!c.handed) { q.currentTime = 0; q.volume = c.vol * master; q.play().catch(() => {}); }
+        const q = players[1 - i];
+        if (!c.handed) { q.currentTime = 0; q.volume = c.vol * master * ramp(c); q.play().catch(() => {}); }
         c.cur = 1 - i; c.handed = false;
       });
     });
-    return (channels[s.id] = c);
+    return players;
   }
+  const ramp = c => c.fadeStart ? Math.min(1, (Date.now() - c.fadeStart) / 1500) : 1;   // 刚开始时慢慢变大，不吓人
   const sound = c => c.list && c.list.length ? c.list[c.pick % c.list.length] : null;
 
   function setCredit(c, text, link) {
@@ -50,7 +56,7 @@
   function updateHeart(c) {
     const x = sound(c), h = c.el.querySelector('.s-heart');
     const on = !!(x && prefs && prefs.isFav(x.id));
-    h.textContent = on ? '♥' : '♡'; h.classList.toggle('fav', on); h.disabled = !x;
+    h.innerHTML = on ? window.JTIcons.heartFilled(20) : window.JTIcons.svg('heart', 20); h.classList.toggle('fav', on); h.disabled = !x;
   }
   function setSrc(c) {
     const x = sound(c);
@@ -72,7 +78,7 @@
     else setCredit(c, e.name === 'NotAllowedError' ? '浏览器没让播放，再点一次试试。' : '找录音失败：' + e.message);
   }
   async function playCurrent(c) {
-    const p = c.players[c.cur]; p.volume = c.vol * master;
+    const p = c.players[c.cur]; p.volume = c.vol * master * ramp(c);
     try { await p.play(); }
     catch (e) { if (e.name !== 'AbortError') throw e; }   // 加载中被打断不算失败
     updateSession();
@@ -127,60 +133,49 @@
   function tickChannel(c) {
     if (!c.on) return;
     const p = c.players[c.cur], q = c.players[1 - c.cur];
+    const v = c.vol * master * ramp(c);
     const g = JT.loopGains(p.currentTime, p.duration, FADE);
-    if (!g) { p.loop = true; p.volume = c.vol * master; return; }   // 太短或还不知道长度：直接循环
+    if (!g) { p.loop = true; p.volume = v; return; }   // 太短或还不知道长度：直接循环
     p.loop = false;
     if (g.startNext && !c.handed) { q.currentTime = 0; q.volume = 0; q.play().catch(() => {}); c.handed = true; }
-    p.volume = c.vol * master * g.current;
-    if (c.handed) q.volume = c.vol * master * g.next;
+    p.volume = v * g.current;
+    if (c.handed) q.volume = v * g.next;
     if (p.currentTime >= p.duration - 0.05) { p.pause(); p.currentTime = 0; c.cur = 1 - c.cur; c.handed = false; }
   }
 
   // ---------- 生成的噪音 ----------
-  // 所有噪音共用一个音频环境，输出接到一个 <audio> 上，这样锁屏后也照样播，通知栏也能控制
-  let ctx = null, sinkAudio = null, out = null;
-  function audioCtx() {
-    if (ctx) return ctx;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-    out = ctx.createGain(); out.gain.value = 1;
-    if (ctx.createMediaStreamDestination) {
-      const dest = ctx.createMediaStreamDestination();
-      out.connect(dest);
-      sinkAudio = new Audio(); sinkAudio.srcObject = dest.stream;
-      sinkAudio.addEventListener('timeupdate', tickTimer);
-    } else out.connect(ctx.destination);
-    return ctx;
+  // 先在浏览器里生成一分钟噪音，存成音频文件，再像录音一样用两个普通播放器交替循环。
+  // 以前是用网页音频直接输出，安卓熄屏几分钟后会被系统停掉；普通播放器会在通知栏出现，熄屏也接着放。
+  const NOISE_SEC = 60, NOISE_RATE = 32000;
+  const noiseUrls = {};
+  function noiseUrl(id) {
+    if (!noiseUrls[id]) {
+      const wav = JT.encodeWav(JT.makeNoise(id, NOISE_SEC * NOISE_RATE, NOISE_RATE), NOISE_RATE);
+      noiseUrls[id] = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+    }
+    return noiseUrls[id];
   }
   function noiseChannel(n) {
     if (noises[n.id]) return noises[n.id];
-    return (noises[n.id] = { n, vol: prefs ? prefs.get(n.id).volume : 0.5, on: false, src: null, gain: null, el: null });
+    const k = { n, vol: prefs ? prefs.get(n.id).volume : 0.5, on: false, cur: 0, handed: false, el: null, fadeStart: 0 };
+    k.players = makePlayers(k, () => { if (k.el) k.el.querySelector('.s-credit').textContent = '这个浏览器放不了生成的噪音。'; });
+    return (noises[n.id] = k);
   }
   async function startNoise(k) {
-    const a = audioCtx();
-    if (!a) { k.el.querySelector('.s-credit').textContent = '这个浏览器不支持生成噪音。'; return; }
-    if (a.state === 'suspended') await a.resume();
-    if (!k.gain) { k.gain = a.createGain(); k.gain.connect(out); }
-    const buf = a.createBuffer(1, a.sampleRate * 10, a.sampleRate);
-    buf.copyToChannel(JT.makeNoise(k.n.id, a.sampleRate * 10, a.sampleRate), 0);
-    k.src = a.createBufferSource(); k.src.buffer = buf; k.src.loop = true; k.src.connect(k.gain);
-    k.gain.gain.setValueAtTime(0, a.currentTime);
-    k.gain.gain.linearRampToValueAtTime(k.vol * master, a.currentTime + 1.5);   // 慢慢淡入，不吓人
-    k.src.start();
-    if (sinkAudio && sinkAudio.paused) sinkAudio.play().catch(() => {});
-    k.on = true; render(k); updateSession();
-  }
-  function stopNoise(k) {
-    if (k.src) { try { k.src.stop(); } catch (e) { /* 已经停了 */ } k.src.disconnect(); k.src = null; }
-    k.on = false; render(k);
-    if (sinkAudio && !Object.values(noises).some(x => x.on)) sinkAudio.pause();
+    let url;
+    try { url = noiseUrl(k.n.id); } catch (e) { if (k.el) k.el.querySelector('.s-credit').textContent = '这个浏览器不支持生成噪音。'; return; }
+    k.players.forEach(p => { if (p.src !== url) p.src = url; p.pause(); p.currentTime = 0; p.volume = 0; p.loop = false; });
+    k.cur = 0; k.handed = false; k.fadeStart = Date.now(); k.on = true; render(k);
+    try { await k.players[0].play(); }
+    catch (e) { if (e.name !== 'AbortError') { k.on = false; render(k); if (k.el) k.el.querySelector('.s-credit').textContent = '浏览器没让播放，再点一次试试。'; } }
     updateSession();
   }
-  function applyNoiseVolumes() {
-    if (!ctx) return;
-    for (const k of Object.values(noises)) if (k.on && k.gain) k.gain.gain.setTargetAtTime(k.vol * master, ctx.currentTime, 0.1);
+  function stopNoise(k) {
+    k.players.forEach(p => { p.pause(); p.volume = 0; });
+    k.on = false; k.handed = false; render(k);
+    updateSession();
   }
+  function applyNoiseVolumes() { Object.values(noises).forEach(tickChannel); }
 
   // ---------- 全部 ----------
   function stopAll() { Object.values(channels).forEach(stopChannel); Object.values(noises).forEach(stopNoise); pausedBySession = []; }
@@ -200,7 +195,9 @@
       master = 1; timerEnd = 0; setTimerButtons(0);
     }
   }
-  setInterval(() => { tickTimer(); Object.values(channels).forEach(tickChannel); }, 200);
+  setInterval(() => { tickTimer(); Object.values(channels).forEach(tickChannel); Object.values(noises).forEach(tickChannel); }, 200);
+  // 熄屏后计时器会被放慢，定时关闭也跟着音乐的播放进度走，到点照样停
+  { const m = document.getElementById('audio'); if (m) m.addEventListener('timeupdate', tickTimer); }
   function setTimerButtons(min) { document.querySelectorAll('.timer button').forEach(b => b.classList.toggle('on', Number(b.dataset.min) === min)); }
   document.querySelectorAll('.timer button').forEach(b => b.onclick = () => {
     const min = Number(b.dataset.min); setTimerButtons(min);
@@ -238,13 +235,14 @@
   function render(c) {
     if (!c.el) return;
     c.el.classList.toggle('on', c.on);
-    const b = c.el.querySelector('.s-play'); b.textContent = c.on ? '❚❚' : '▶'; b.setAttribute('aria-label', c.on ? '暂停' : '播放');
+    const b = c.el.querySelector('.s-play'); b.innerHTML = window.JTIcons.svg(c.on ? 'pause' : 'play', 18); b.setAttribute('aria-label', c.on ? '暂停' : '播放');
   }
-  function card(label, withClipTools) {
+  function card(label, withClipTools, id) {
+    const I = window.JTIcons;
     const li = document.createElement('li');
-    li.innerHTML = '<div class="s-top"><button class="s-play" aria-label="播放">▶</button><span class="s-label"></span>' +
+    li.innerHTML = '<div class="s-top"><button class="s-play" aria-label="播放">' + I.svg('play', 18) + '</button><span class="s-ico">' + I.svg(I.SOUND_ICON[id] || 'leaf', 20) + '</span><span class="s-label"></span>' +
       '<input class="s-vol" type="range" min="0" max="1" step="0.01" aria-label="音量">' +
-      (withClipTools ? '<button class="s-heart" aria-label="收藏这段">♡</button><button class="s-next" aria-label="换一段" title="换一段">↻</button>' : '') +
+      (withClipTools ? '<button class="s-heart" aria-label="收藏这段">' + I.svg('heart', 20) + '</button><button class="s-next" aria-label="换一段" title="换一段">' + I.svg('shuffle', 20) + '</button>' : '') +
       '</div><div class="s-credit"></div>';
     li.querySelector('.s-label').textContent = label;
     return li;
@@ -256,7 +254,7 @@
       const ul = document.createElement('ul'); ul.className = 'sounds';
       root.append(h, ul);
       for (const s of JT.SOUNDS.filter(x => x.group === g.id)) {
-        const c = channel(s), li = card(s.label, true), vol = li.querySelector('.s-vol');
+        const c = channel(s), li = card(s.label, true, s.id), vol = li.querySelector('.s-vol');
         vol.value = c.vol; c.el = li; render(c); updateHeart(c); if (c.list) showSound(c);
         li.querySelector('.s-play').onclick = () => (c.on ? stopChannel(c) : start(c));
         vol.oninput = () => { c.vol = Number(vol.value); if (prefs) prefs.set(s.id, { volume: c.vol }); };
@@ -268,7 +266,7 @@
         ul.append(li);
       }
       for (const n of JT.NOISES.filter(x => x.group === g.id)) {
-        const k = noiseChannel(n), li = card(n.label, false), vol = li.querySelector('.s-vol');
+        const k = noiseChannel(n), li = card(n.label, false, n.id), vol = li.querySelector('.s-vol');
         vol.value = k.vol; k.el = li; render(k); li.querySelector('.s-credit').textContent = n.note + '，浏览器生成，不用联网。';
         li.querySelector('.s-play').onclick = () => (k.on ? stopNoise(k) : startNoise(k));
         vol.oninput = () => { k.vol = Number(vol.value); if (prefs) prefs.set(n.id, { volume: k.vol }); applyNoiseVolumes(); };
@@ -284,14 +282,15 @@
     for (const f of favs) {
       const s = JT.SOUNDS.find(x => x.id === f.soundId); if (!s) continue;
       const li = document.createElement('li');
+      const ph = document.createElement('div'); ph.className = 'cover-ph'; ph.innerHTML = window.JTIcons.svg(window.JTIcons.SOUND_ICON[s.id] || 'leaf', 22);
       const main = document.createElement('div'); main.className = 't-main';
       const n = document.createElement('div'); n.className = 't-name'; n.textContent = s.label;
       const sub = document.createElement('div'); sub.className = 't-sub'; sub.textContent = f.clip.name + ' · ' + f.clip.user;
       sub.dataset.lp = '1'; sub.dataset.full = f.clip.name;
       main.append(n, sub);
-      const del = document.createElement('button'); del.className = 'icon fav'; del.textContent = '♥'; del.setAttribute('aria-label', '取消收藏');
+      const del = document.createElement('button'); del.className = 'icon fav'; del.innerHTML = window.JTIcons.heartFilled(22); del.setAttribute('aria-label', '取消收藏');
       del.onclick = e => { e.stopPropagation(); prefs.toggleFav(f.soundId, f.clip); renderFavs(); const c = channels[f.soundId]; if (c && c.el) updateHeart(c); };
-      li.append(main, del);
+      li.append(ph, main, del);
       li.addEventListener('click', () => playFav(f));
       ul.append(li);
     }

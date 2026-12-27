@@ -342,6 +342,17 @@
     for (let i = 0; i < fade; i++) { const k = i / fade; out[i] = x[i] * Math.sin(k * Math.PI / 2) + x[n + i] * Math.cos(k * Math.PI / 2); }
     return out;
   }
+  // 把生成的噪音存成 WAV（16 位单声道），好交给普通播放器循环播放：熄屏后手机会接着放
+  function encodeWav(samples, rate) {
+    const n = samples.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, samples[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    return buf;
+  }
   const PAGE_SIZE = 40;
   function buildSoundUrl(token, soundId, path, apiBase, page) {
     const s = SOUNDS.find(x => x.id === soundId);
@@ -412,6 +423,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { tagLabel, tagScores, topTags, fetchRecommendations, glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { tagLabel, tagScores, topTags, fetchRecommendations, glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, encodeWav, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);

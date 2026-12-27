@@ -132,5 +132,11 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   assert.deepEqual(JT.loopGains(50, 300, 4), { current: 1, next: 0, startNext: false });
   const mid = JT.loopGains(298, 300, 4); assert.ok(mid.startNext); assert.ok(Math.abs(mid.current ** 2 + mid.next ** 2 - 1) < 1e-9);
   const end = JT.loopGains(300, 300, 4); assert.ok(end.current < 1e-9 && Math.abs(end.next - 1) < 1e-9);
+  // 噪音存成 WAV
+  { const w = new DataView(JT.encodeWav(new Float32Array([0, 1, -1, 0.5]), 32000));
+    const tag = o => String.fromCharCode(w.getUint8(o), w.getUint8(o + 1), w.getUint8(o + 2), w.getUint8(o + 3));
+    assert.equal(tag(0), 'RIFF'); assert.equal(tag(8), 'WAVE'); assert.equal(w.getUint32(24, true), 32000);
+    assert.equal(w.getUint32(40, true), 8); assert.equal(w.byteLength, 52);
+    assert.equal(w.getInt16(46, true), 32767); assert.equal(w.getInt16(48, true), -32768); }
   console.log('全部通过 ✔');
 })().catch(e => { console.error('失败：', e.message); process.exit(1); });

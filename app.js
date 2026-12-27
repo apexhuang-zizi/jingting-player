@@ -19,19 +19,52 @@ function send(action, track, extra = {}) {
   try { store.add(action, track, extra.listenedSec); } catch (e) { notice('没记上：这个浏览器不让存数据。'); }
 }
 const current = () => state.queue[state.index];
+const I = window.JTIcons;
+document.querySelectorAll('[data-ico]').forEach(el => el.insertAdjacentHTML('afterbegin', I.svg(el.dataset.ico, Number(el.dataset.size) || 18)));
+function coverPh(size) { const d = document.createElement('div'); d.className = 'cover-ph'; d.innerHTML = I.svg('note', size || 22); return d; }
+
+// ---------- 风格 ----------
+const THEME_KEY = 'jingting.theme';
+const THEMES = [
+  { id: 'night',  label: '夜空', meta: '#141b33', sw: 'linear-gradient(180deg,#141b33,#0c1020)', dot: '#cdb57e' },
+  { id: 'mist',   label: '晨雾', meta: '#f7f3ec', sw: 'linear-gradient(180deg,#f7f3ec,#efe9df)', dot: '#4d7468' },
+  { id: 'ink',    label: '水墨', meta: '#efe8d8', sw: '#efe8d8', dot: '#9b3a30' },
+  { id: 'forest', label: '森林', meta: '#14301f', sw: 'linear-gradient(180deg,#14301f,#0d1f15)', dot: '#c99a5b' },
+];
+function getTheme() { try { const v = localStorage.getItem(THEME_KEY); return THEMES.some(t => t.id === v) ? v : 'night'; } catch (e) { return 'night'; } }
+function applyTheme(id) {
+  const t = THEMES.find(x => x.id === id) || THEMES[0];
+  document.documentElement.dataset.theme = t.id;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.meta;
+  document.querySelectorAll('#themeList button').forEach(b => b.classList.toggle('on', b.dataset.theme === t.id));
+}
+function renderThemes() {
+  const box = $('#themeList'); if (!box) return; box.innerHTML = '';
+  for (const t of THEMES) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.theme = t.id;
+    const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = t.sw; sw.style.setProperty('--d', t.dot);
+    const l = document.createElement('span'); l.textContent = t.label;
+    b.append(sw, l);
+    b.onclick = () => { try { localStorage.setItem(THEME_KEY, t.id); } catch (e) {} applyTheme(t.id); };
+    box.append(b);
+  }
+  applyTheme(getTheme());
+}
 
 // ---------- 列表 ----------
 function trackItem(t, onTap) {
   const li = document.createElement('li');
   li.dataset.id = t.id;
   if (current() && current().id === t.id) li.classList.add('playing');
-  const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; if (t.image) img.src = t.image;
+  let img;
+  if (t.image) { img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = t.image; img.onerror = () => img.replaceWith(coverPh()); }
+  else img = coverPh();
   const main = document.createElement('div'); main.className = 't-main';
   const n = document.createElement('div'); n.className = 't-name'; n.textContent = t.name; n.dataset.lp = '1';
   const sub = document.createElement('div'); sub.className = 't-sub';
   sub.textContent = [t.artist, ...(t.tags.instruments || []).slice(0, 2), ...(t.tags.genres || []).slice(0, 2)].filter(Boolean).join(' · ');
   main.append(n, sub);
-  const heart = document.createElement('span'); heart.className = 't-heart'; heart.textContent = state.likedIds.has(t.id) ? '♥' : '';
+  const heart = document.createElement('span'); heart.className = 't-heart'; heart.innerHTML = state.likedIds.has(t.id) ? I.heartFilled(16) : '';
   const d = document.createElement('span'); d.className = 't-dur'; d.textContent = fmt(t.duration);
   li.append(img, main, heart, d);
   li.addEventListener('click', onTap);
@@ -48,7 +81,7 @@ function renderLiked() {
   state.liked.forEach((t, i) => {
     const li = trackItem(t, () => playQueue(state.liked, i));
     if (canDownload(t)) {
-      const b = document.createElement('button'); b.className = 'icon dl'; b.textContent = '⤓'; b.setAttribute('aria-label', '下载到手机');
+      const b = document.createElement('button'); b.className = 'icon dl'; b.innerHTML = I.svg('download', 22); b.setAttribute('aria-label', '下载到手机');
       b.onclick = e => { e.stopPropagation(); downloadTrack(t); };
       li.append(b);
     }
@@ -76,7 +109,7 @@ async function loadTracks(reset) {
     state.nextOffset = r.nextOffset;
     notice('');
   } catch (e) {
-    if (e.code === 'NEED_LIKES') { $('#reason').hidden = true; state.nextOffset = null; state.emptyMsg = '为你推荐要先有 3 首喜欢的歌（现在 ' + (e.have || 0) + ' 首）。去别的分类听歌时点 ♥ 就行。'; return; }
+    if (e.code === 'NEED_LIKES') { $('#reason').hidden = true; state.nextOffset = null; state.emptyMsg = '为你推荐要先有 3 首喜欢的歌（现在 ' + (e.have || 0) + ' 首）。去别的分类听歌时点爱心就行。'; return; }
     if (e.code === 'NO_KEY' || e.code === 'BAD_KEY') { showView('keySetup'); $('#keyMsg').textContent = e.code === 'BAD_KEY' ? 'Jamendo 说这个 Key 不对，请再检查一下。' : ''; }
     else notice('拉歌失败：' + e.message);
     state.nextOffset = null;
@@ -95,7 +128,8 @@ function start() {
   audio.src = t.audio;
   audio.play().catch(() => {});
   $('#player').hidden = false; document.body.classList.add('has-player');
-  $('#pImg').src = t.image || '';
+  if (t.image) { $('#pImg').src = t.image; $('#pImg').hidden = false; $('#pCover').hidden = true; }
+  else { $('#pImg').removeAttribute('src'); $('#pImg').hidden = true; $('#pCover').hidden = false; }
   setPlayerTitle(t.name);
   $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
   $('#pArtist').href = t.page;
@@ -122,12 +156,12 @@ async function next() {
 function prev() { if (audio.currentTime > 5 || state.index <= 0) audio.currentTime = 0; else { state.index--; start(); } }
 
 function updatePlayBtn() {
-  $('#btnPlay').textContent = audio.paused ? '▶' : '❚❚';
+  $('#btnPlay').innerHTML = I.svg(audio.paused ? 'play' : 'pause', 22);
   if ('mediaSession' in navigator && current()) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
 }
 function updateLikeBtn() {
   const t = current(); const on = !!t && state.likedIds.has(t.id);
-  $('#btnLike').textContent = on ? '♥' : '♡'; $('#btnLike').classList.toggle('on', on);
+  $('#btnLike').innerHTML = on ? I.heartFilled(24) : I.svg('heart', 24); $('#btnLike').classList.toggle('on', on);
 }
 
 $('#btnPlay').onclick = () => { if (!current()) return; audio.paused ? audio.play() : audio.pause(); };
@@ -284,13 +318,15 @@ $('#btnCopyLog').onclick = async () => {
 };
 
 (function init() {
+  renderThemes();
   const ui = loadUi();
   if (ui.cat && JT.CATEGORIES.some(c => c.id === ui.cat)) state.cat = ui.cat;
   if (ui.search) { state.search = String(ui.search).slice(0, 100); $('#searchInput').value = state.search; $('#searchForm').hidden = false; $('#btnSearch').classList.add('on'); }
   if (typeof ui.instrumental === 'boolean') $('#instrumental').checked = ui.instrumental;
   const chips = $('#chips');
   for (const c of JT.CATEGORIES) {
-    const b = document.createElement('button'); b.textContent = c.label; b.dataset.cat = c.id;
+    const b = document.createElement('button'); b.dataset.cat = c.id;
+    b.innerHTML = I.svg(I.CAT_ICON[c.id] || 'note', 15); const sp = document.createElement('span'); sp.textContent = c.label; b.append(sp);
     if (c.id === state.cat && !state.search) b.classList.add('on');
     b.onclick = () => {
       state.cat = c.id; state.search = ''; $('#searchInput').value = ''; saveUi({ cat: c.id, search: '' });

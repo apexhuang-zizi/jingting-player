@@ -1,22 +1,23 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="night">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#14161c">
+<meta name="theme-color" content="#141b33">
 <title>静听</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=12">
+<script>try{var t=localStorage.getItem("jingting.theme");document.documentElement.dataset.theme=/^(night|mist|ink|forest)$/.test(t)?t:"night";var c={night:"#141b33",mist:"#f7f3ec",ink:"#efe8d8",forest:"#14301f"}[document.documentElement.dataset.theme];document.querySelector('meta[name="theme-color"]').content=c}catch(e){document.documentElement.dataset.theme="night"}</script>
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <header class="top">
-  <div class="head"><h1>静听</h1><button id="btnSettings" class="link">设置</button></div>
+  <div class="head"><h1>静听</h1><button id="btnSettings" class="link" data-ico="settings" data-size="18">设置</button></div>
   <nav class="tabs">
-    <button data-view="browse" class="on">发现</button>
-    <button data-view="liked">我喜欢的 <span id="likeCount"></span></button>
-    <button data-view="nature">自然音效</button>
+    <button data-view="browse" class="on" data-ico="discover">发现</button>
+    <button data-view="liked" data-ico="heart">我喜欢的 <span id="likeCount"></span></button>
+    <button data-view="nature" data-ico="leaf">自然音效</button>
   </nav>
 </header>
 
@@ -39,6 +40,8 @@
 
 <section id="settings" class="setup" hidden>
   <h2>设置</h2>
+  <p class="label">界面风格</p>
+  <div id="themeList" class="themes"></div>
   <p>这台设备已经存了 Key。</p>
   <button id="btnChangeKey" class="more">换一个 Key</button>
   <button id="btnChangeFsKey" class="more">换一个 Freesound Key</button>
@@ -49,14 +52,14 @@
 
 <section id="browse" class="view">
   <div class="filterbar">
-    <button id="btnSearch" class="fbtn" aria-label="搜索"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <button id="btnSearch" class="fbtn" aria-label="搜索" data-ico="search"></button>
     <div id="chips" class="chips"></div>
     <label class="fbtn toggle"><input type="checkbox" id="instrumental" checked> 纯音乐</label>
   </div>
   <form id="searchForm" class="search" hidden>
     <input id="searchInput" type="search" placeholder="搜歌名、音乐人或风格（英文更准）" enterkeyhint="search">
     <button type="submit">搜</button>
-    <button type="button" id="btnSearchClose" class="sclose" aria-label="收起搜索">✕</button>
+    <button type="button" id="btnSearchClose" class="sclose" aria-label="收起搜索" data-ico="close"></button>
   </form>
   <p id="reason" class="reason" hidden></p>
   <ul id="trackList" class="tracks"></ul>
@@ -66,10 +69,10 @@
 <section id="liked" class="view" hidden>
   <h3 class="s-group">歌曲</h3>
   <ul id="likedList" class="tracks"></ul>
-  <p id="likedEmpty" class="empty">还没有喜欢的歌。听歌时点 ♥ 就会存到这里。</p>
+  <p id="likedEmpty" class="empty">还没有喜欢的歌。听歌时点 <span data-ico="heart" data-size="16"></span> 就会存到这里。</p>
   <h3 class="s-group">音效</h3>
   <ul id="soundFavList" class="tracks"></ul>
-  <p id="soundFavEmpty" class="empty">还没有收藏的音效。在“自然音效”里点 ♡ 就会存到这里。</p>
+  <p id="soundFavEmpty" class="empty">还没有收藏的音效。在“自然音效”里点 <span data-ico="heart" data-size="16"></span> 就会存到这里。</p>
 </section>
 
 <section id="nature" class="view" hidden>
@@ -94,8 +97,8 @@
     </div>
     <p id="recordingsOff" class="hint" hidden>填好上面的 Key 才能放真实录音；下面的“噪音”不用 Key，现在就能听。</p>
     <div id="soundGroups"></div>
-    <button id="stopAll" class="more">全部停止</button>
-    <p class="hint">长按歌名或录音名可以看全名和中文。可以同时开几种，叠在一起听。点 ♡ 收藏喜欢的录音，在“我喜欢的”里能找回来。定时关闭会让音乐和音效一起慢慢变小再停。</p>
+    <button id="stopAll" class="more" data-ico="pause" data-size="16">全部停止</button>
+    <p class="hint">长按歌名或录音名可以看全名和中文。可以同时开几种，叠在一起听。点爱心收藏喜欢的录音，在“我喜欢的”里能找回来。定时关闭会让音乐和音效一起慢慢变小再停。</p>
   </div>
 </section>
 
@@ -104,22 +107,23 @@
 <div class="player" id="player" hidden>
   <div class="bar"><div id="progress"></div></div>
   <div class="row">
-    <img id="pImg" alt="">
+    <img id="pImg" alt=""><div id="pCover" class="cover-ph" data-ico="note" data-size="24" hidden></div>
     <div class="meta">
       <div id="pName" class="name" data-lp="1"><span></span></div>
       <a id="pArtist" class="artist" target="_blank" rel="noopener"></a>
     </div>
-    <button id="btnLike" class="icon" aria-label="喜欢">♡</button>
-    <button id="btnDl" class="icon dl" aria-label="下载到手机" hidden>⤓</button>
-    <button id="btnPlay" class="icon big" aria-label="播放">▶</button>
-    <button id="btnSkip" class="icon" aria-label="跳过，不喜欢">⏭</button>
+    <button id="btnLike" class="icon" aria-label="喜欢" data-ico="heart" data-size="24"></button>
+    <button id="btnDl" class="icon dl" aria-label="下载到手机" hidden data-ico="download" data-size="22"></button>
+    <button id="btnPlay" class="icon big" aria-label="播放" data-ico="play" data-size="22"></button>
+    <button id="btnSkip" class="icon" aria-label="跳过，不喜欢" data-ico="next" data-size="22"></button>
   </div>
   <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
 </div>
 <audio id="audio" preload="auto"></audio>
 <div id="tip" class="tip" hidden role="status"><div id="tipEn"></div><div id="tipZh"></div></div>
-<script src="lib.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<script src="nature.js?v=12"></script>
+<script src="icons.js?v=13"></script>
+<script src="lib.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="nature.js?v=13"></script>
 </body>
 </html>
