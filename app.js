@@ -194,8 +194,13 @@ document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]'
 
 // ---------- 页面 ----------
 // 每次换页都记进浏览器历史，这样安卓返回键会回到上一页，而不是直接退出
+// 记住上次停在哪个页签和分类（存在这台设备上），刷新或重新打开时回到那里
+const UI_KEY = 'jingting.ui.v1';
+function loadUi() { try { return JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) { return {}; } }
+function saveUi(part) { try { localStorage.setItem(UI_KEY, JSON.stringify(Object.assign(loadUi(), part))); } catch (e) { /* 存不下就算了 */ } }
 function showView(id, push) {
   if (push && history.state?.view !== id) history.pushState({ view: id }, '', '#' + id);
+  if (id === 'browse' || id === 'liked' || id === 'nature') saveUi({ view: id });
   document.querySelectorAll('.view, .setup').forEach(v => v.hidden = v.id !== id);
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.view === id));
   $('.tabs').hidden = id === 'keySetup' || id === 'settings';
@@ -210,11 +215,11 @@ addEventListener('popstate', e => {
 });
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view, true));
 $('#searchForm').onsubmit = e => {
-  e.preventDefault(); state.search = $('#searchInput').value.trim();
+  e.preventDefault(); state.search = $('#searchInput').value.trim(); saveUi({ search: state.search });
   document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', !state.search && x.dataset.cat === state.cat));
   loadTracks(true);
 };
-$('#instrumental').onchange = () => loadTracks(true);
+$('#instrumental').onchange = () => { saveUi({ instrumental: $('#instrumental').checked }); loadTracks(true); };
 $('#more').onclick = () => loadTracks(false);
 
 $('#keyForm').onsubmit = e => {
@@ -234,12 +239,16 @@ $('#btnCopyLog').onclick = async () => {
 };
 
 (function init() {
+  const ui = loadUi();
+  if (ui.cat && JT.CATEGORIES.some(c => c.id === ui.cat)) state.cat = ui.cat;
+  if (ui.search) { state.search = String(ui.search).slice(0, 100); $('#searchInput').value = state.search; }
+  if (typeof ui.instrumental === 'boolean') $('#instrumental').checked = ui.instrumental;
   const chips = $('#chips');
   for (const c of JT.CATEGORIES) {
     const b = document.createElement('button'); b.textContent = c.label; b.dataset.cat = c.id;
-    if (c.id === state.cat) b.classList.add('on');
+    if (c.id === state.cat && !state.search) b.classList.add('on');
     b.onclick = () => {
-      state.cat = c.id; state.search = ''; $('#searchInput').value = '';
+      state.cat = c.id; state.search = ''; $('#searchInput').value = ''; saveUi({ cat: c.id, search: '' });
       chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       loadTracks(true);
     };
@@ -248,8 +257,9 @@ $('#btnCopyLog').onclick = async () => {
   if (!store) { notice('这个浏览器不让网页存数据，Key 和喜欢的记录存不下来。换个浏览器试试。'); return; }
   loadLiked();
   if (!store.getKey()) { showView('keySetup'); return; }
-  history.replaceState({ view: 'browse' }, '', location.pathname);
-  showView('browse'); loadTracks(true);
+  const startView = ['browse', 'liked', 'nature'].includes(ui.view) ? ui.view : 'browse';
+  history.replaceState({ view: startView }, '', location.pathname);
+  showView(startView); loadTracks(true);
 })();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});

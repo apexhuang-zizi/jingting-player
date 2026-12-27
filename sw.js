@@ -1,8 +1,8 @@
 // 只缓存播放器自己的页面，让它能像 App 一样打开。
 // 歌曲和音效不缓存（Jamendo 条款不允许做离线缓存）。
 // 每次先联网取最新文件（不用浏览器的旧缓存），断网时才用缓存，避免新旧文件混在一起。
-const CACHE = 'jingting-web-v9';
-const SHELL = ['./', 'index.html', 'style.css?v=9', 'lib.js?v=9', 'app.js?v=9', 'nature.js?v=9', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'jingting-web-v10';
+const SHELL = ['./', 'index.html', 'style.css?v=10', 'lib.js?v=10', 'app.js?v=10', 'nature.js?v=10', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
