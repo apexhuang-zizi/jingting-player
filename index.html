@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14161c">
 <title>静听</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -59,8 +59,12 @@
 </section>
 
 <section id="liked" class="view" hidden>
+  <h3 class="s-group">歌曲</h3>
   <ul id="likedList" class="tracks"></ul>
   <p id="likedEmpty" class="empty">还没有喜欢的歌。听歌时点 ♥ 就会存到这里。</p>
+  <h3 class="s-group">音效</h3>
+  <ul id="soundFavList" class="tracks"></ul>
+  <p id="soundFavEmpty" class="empty">还没有收藏的音效。在“自然音效”里点 ♡ 就会存到这里。</p>
 </section>
 
 <section id="nature" class="view" hidden>
@@ -83,9 +87,10 @@
       <button data-min="0" class="on">不关</button><button data-min="15">15 分钟</button><button data-min="30">30 分钟</button><button data-min="60">60 分钟</button>
       <span id="timerLeft"></span>
     </div>
-    <ul id="soundList" class="sounds"></ul>
+    <p id="recordingsOff" class="hint" hidden>填好上面的 Key 才能放真实录音；下面的“噪音”不用 Key，现在就能听。</p>
+    <div id="soundGroups"></div>
     <button id="stopAll" class="more">全部停止</button>
-    <p class="hint">可以同时开几种，叠在一起听。定时关闭会让音乐和音效一起慢慢变小再停。</p>
+    <p class="hint">可以同时开几种，叠在一起听。点 ♡ 收藏喜欢的录音，在“我喜欢的”里能找回来。定时关闭会让音乐和音效一起慢慢变小再停。</p>
   </div>
 </section>
 

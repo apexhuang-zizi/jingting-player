@@ -52,6 +52,19 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   await assert.rejects(JT.fetchSounds('', 'rain', fsEnv(200, {})), e => e.code === 'NO_KEY');
   const sp = JT.SoundPrefs(mem()); assert.equal(sp.get('rain').volume, 0.7); sp.set('rain', { volume: 0.3 }); sp.set('rain', { pick: 2 });
   assert.deepEqual(sp.get('rain'), { volume: 0.3, pick: 2 }); sp.setKey(' abc '); assert.equal(sp.getKey(), 'abc');
+  // 新声音、分组、收藏、生成噪音
+  assert.equal(JT.SOUNDS.length, 11); assert.equal(JT.NOISES.length, 3);
+  for (const x of [...JT.SOUNDS, ...JT.NOISES]) assert.ok(JT.GROUPS.some(g => g.id === x.group), x.id + ' 有分组');
+  assert.equal(new Set([...JT.SOUNDS, ...JT.NOISES].map(x => x.id)).size, 14, 'id 不重复');
+  const fp = JT.SoundPrefs(mem()); const clip = { id: '55', name: 'Rain', user: 'u', audio: 'https://a' };
+  assert.equal(fp.isFav('55'), false); assert.equal(fp.toggleFav('rain', clip), true); assert.equal(fp.isFav('55'), true);
+  fp.toggleFav('waves', { id: '66', name: 'W', user: 'u', audio: 'x' }); assert.deepEqual(fp.favs().map(f => f.clip.id), ['66', '55'], '新收藏在前');
+  assert.equal(fp.toggleFav('rain', clip), false); assert.deepEqual(fp.favs().map(f => f.soundId), ['waves']);
+  for (const k of ['white', 'pink', 'brown']) {
+    const a = JT.makeNoise(k, 48000, 4800); assert.equal(a.length, 48000);
+    let peak = 0, sq = 0; for (const v of a) { peak = Math.max(peak, Math.abs(v)); sq += v * v; }
+    assert.ok(peak < 1, k + ' 不爆音'); assert.ok(Math.sqrt(sq / a.length) > 0.05, k + ' 有声音');
+  }
   // 循环交接：音量平方和保持 1，不会忽大忽小
   assert.equal(JT.loopGains(10, NaN, 4), null); assert.equal(JT.loopGains(1, 6, 4), null);
   assert.deepEqual(JT.loopGains(50, 300, 4), { current: 1, next: 0, startNext: false });

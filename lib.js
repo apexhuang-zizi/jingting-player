@@ -117,12 +117,43 @@
   const FS_KEY_NAME = 'jingting.freesoundKey';
   // 每种只用一两个核心词（Freesound 会要求所有词同时出现），减号表示排除
   const SOUNDS = [
-    { id: 'rain',   label: '下雨', query: 'rain -thunder -music -voice -talking -people' },
-    { id: 'waves',  label: '海浪', query: 'ocean waves -music -voice -people' },
-    { id: 'birds',  label: '鸟鸣', query: 'birdsong -music -voice -traffic' },
-    { id: 'wind',   label: '风声', query: 'wind -music -voice -microphone' },
-    { id: 'stream', label: '溪水', query: 'stream water -music -voice -traffic' },
+    { id: 'rain',     group: 'nature', label: '下雨',     query: 'rain -thunder -music -voice -talking -people' },
+    { id: 'waves',    group: 'nature', label: '海浪',     query: 'ocean waves -music -voice -people' },
+    { id: 'birds',    group: 'nature', label: '鸟鸣',     query: 'birdsong -music -voice -traffic' },
+    { id: 'wind',     group: 'nature', label: '风声',     query: 'wind -music -voice -microphone' },
+    { id: 'stream',   group: 'nature', label: '溪水',     query: 'stream water -music -voice -traffic' },
+    { id: 'thunder',  group: 'nature', label: '远处雷雨', query: 'thunderstorm -music -voice -people' },
+    { id: 'crickets', group: 'nature', label: '夏夜虫鸣', query: 'crickets night -music -voice -traffic' },
+    { id: 'fire',     group: 'life',   label: '篝火噼啪', query: 'fireplace crackling -music -voice -people' },
+    { id: 'train',    group: 'life',   label: '火车车厢', query: 'train interior -music -announcement -voice' },
+    { id: 'fan',      group: 'life',   label: '风扇声',   query: 'fan hum -music -voice' },
+    { id: 'purr',     group: 'life',   label: '猫咪呼噜', query: 'cat purring -music -voice' },
   ];
+  // 浏览器自己生成的噪音：不用 Key、不用联网，循环没有缝
+  const NOISES = [
+    { id: 'white', group: 'noise', label: '白噪音',   note: '均匀的沙沙声' },
+    { id: 'pink',  group: 'noise', label: '粉红噪音', note: '比白噪音柔和，像远处的雨' },
+    { id: 'brown', group: 'noise', label: '棕色噪音', note: '最低沉，像瀑布或飞机舱' },
+  ];
+  const GROUPS = [{ id: 'nature', label: '自然' }, { id: 'life', label: '生活' }, { id: 'noise', label: '噪音' }];
+  // 生成一段可以无缝循环的噪音：多生成 fade 个样本，把尾巴和开头交叉淡化
+  function makeNoise(kind, n, fade, rand) {
+    rand = rand || Math.random;
+    const total = n + fade, x = new Float32Array(total);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
+    for (let i = 0; i < total; i++) {
+      const w = rand() * 2 - 1;
+      if (kind === 'pink') { // Paul Kellet 的粉红噪音滤波
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520;
+        b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+        x[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.09; b6 = w * 0.115926;
+      } else if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; x[i] = last * 3.0; }
+      else x[i] = w * 0.5;
+    }
+    const out = x.slice(0, n);
+    for (let i = 0; i < fade; i++) { const k = i / fade; out[i] = x[i] * Math.sin(k * Math.PI / 2) + x[n + i] * Math.cos(k * Math.PI / 2); }
+    return out;
+  }
   const PAGE_SIZE = 40;
   function buildSoundUrl(token, soundId, path, apiBase, page) {
     const s = SOUNDS.find(x => x.id === soundId);
@@ -166,7 +197,7 @@
     return { list, more: !!body.next && raw.length > 0 };
   }
   function SoundPrefs(storage) {
-    const NAME = 'jingting.sounds.v1';
+    const NAME = 'jingting.sounds.v1', FAV_NAME = 'jingting.soundFavs.v1';
     const read = () => { try { return JSON.parse(storage.getItem(NAME)) || {}; } catch { return {}; } };
     return {
       getKey() { try { return (storage.getItem(FS_KEY_NAME) || '').trim(); } catch { return ''; } },
@@ -174,6 +205,14 @@
       clearKey() { storage.removeItem(FS_KEY_NAME); },
       get(id) { return Object.assign({ volume: 0.7, pick: 0 }, read()[id] || {}); },
       set(id, v) { const all = read(); all[id] = Object.assign(this.get(id), v); storage.setItem(NAME, JSON.stringify(all)); },
+      // 收藏的录音：[{ soundId, clip }]，最新的在前
+      favs() { try { return JSON.parse(storage.getItem(FAV_NAME)) || []; } catch { return []; } },
+      isFav(clipId) { return this.favs().some(f => f.clip.id === clipId); },
+      toggleFav(soundId, clip) {
+        let f = this.favs(); const on = f.some(x => x.clip.id === clip.id);
+        f = on ? f.filter(x => x.clip.id !== clip.id) : [{ soundId, clip }].concat(f);
+        storage.setItem(FAV_NAME, JSON.stringify(f)); return !on;
+      },
     };
   }
   // 无缝循环：快放完前 fade 秒，另一个播放器从头淡入，当前的淡出
@@ -185,6 +224,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -48,6 +48,7 @@ function renderLiked() {
   state.liked.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.liked, i))));
   $('#likedEmpty').hidden = state.liked.length > 0;
   $('#likeCount').textContent = state.liked.length ? '(' + state.liked.length + ')' : '';
+  if (window.JTNature) window.JTNature.renderFavs();
 }
 
 async function loadTracks(reset) {
@@ -79,7 +80,7 @@ function start() {
   const t = current(); if (!t) return;
   audio.src = t.audio;
   audio.play().catch(() => {});
-  $('#player').hidden = false;
+  $('#player').hidden = false; document.body.classList.add('has-player');
   $('#pImg').src = t.image || '';
   $('#pName').textContent = t.name;
   $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
@@ -105,7 +106,10 @@ async function next() {
 }
 function prev() { if (audio.currentTime > 5 || state.index <= 0) audio.currentTime = 0; else { state.index--; start(); } }
 
-function updatePlayBtn() { $('#btnPlay').textContent = audio.paused ? '▶' : '❚❚'; }
+function updatePlayBtn() {
+  $('#btnPlay').textContent = audio.paused ? '▶' : '❚❚';
+  if ('mediaSession' in navigator && current()) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+}
 function updateLikeBtn() {
   const t = current(); const on = !!t && state.likedIds.has(t.id);
   $('#btnLike').textContent = on ? '♥' : '♡'; $('#btnLike').classList.toggle('on', on);
@@ -143,20 +147,31 @@ $('.bar').addEventListener('click', e => {
   if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
 });
 if ('mediaSession' in navigator) {
-  navigator.mediaSession.setActionHandler('play', () => audio.play());
-  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+  // 通知栏的播放/暂停：没在放音乐、只在放自然音效时，交给自然音效
+  const nat = () => window.JTNature && window.JTNature.handles();
+  navigator.mediaSession.setActionHandler('play', () => (nat() ? window.JTNature.resume() : audio.play()));
+  navigator.mediaSession.setActionHandler('pause', () => (nat() ? window.JTNature.pause() : audio.pause()));
   navigator.mediaSession.setActionHandler('nexttrack', () => next());       // 锁屏上的“下一首”不算不喜欢
   navigator.mediaSession.setActionHandler('previoustrack', () => prev());
 }
 
 // ---------- 页面 ----------
-function showView(id) {
+// 每次换页都记进浏览器历史，这样安卓返回键会回到上一页，而不是直接退出
+function showView(id, push) {
+  if (push && history.state?.view !== id) history.pushState({ view: id }, '', '#' + id);
   document.querySelectorAll('.view, .setup').forEach(v => v.hidden = v.id !== id);
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.view === id));
   $('.tabs').hidden = id === 'keySetup' || id === 'settings';
   if (id === 'liked') renderLiked();
+  window.scrollTo(0, 0);
 }
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
+addEventListener('popstate', e => {
+  const id = (e.state && e.state.view) || 'browse';
+  if (id !== 'keySetup' && store && !store.getKey()) return showView('keySetup');
+  showView(id);
+  if (id === 'nature') document.querySelector('.tabs button[data-view="nature"]').click();
+});
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view, true));
 $('#searchForm').onsubmit = e => {
   e.preventDefault(); state.search = $('#searchInput').value.trim();
   document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', !state.search && x.dataset.cat === state.cat));
@@ -173,8 +188,8 @@ $('#keyForm').onsubmit = e => {
   $('#keyInput').value = ''; $('#keyMsg').textContent = '';
   showView('browse'); loadTracks(true);
 };
-$('#btnSettings').onclick = () => { if (store && store.getKey()) { $('#settingsMsg').textContent = ''; showView('settings'); } else showView('keySetup'); };
-$('#btnCloseSettings').onclick = () => showView('browse');
+$('#btnSettings').onclick = () => { if (store && store.getKey()) { $('#settingsMsg').textContent = ''; showView('settings', true); } else showView('keySetup'); };
+$('#btnCloseSettings').onclick = () => history.back();
 $('#btnChangeKey').onclick = () => { store.clearKey(); $('#keyMsg').textContent = ''; showView('keySetup'); };
 $('#btnCopyLog').onclick = async () => {
   try { await navigator.clipboard.writeText(store.exportText()); $('#settingsMsg').textContent = '已复制。'; }
@@ -196,6 +211,7 @@ $('#btnCopyLog').onclick = async () => {
   if (!store) { notice('这个浏览器不让网页存数据，Key 和喜欢的记录存不下来。换个浏览器试试。'); return; }
   loadLiked();
   if (!store.getKey()) { showView('keySetup'); return; }
+  history.replaceState({ view: 'browse' }, '', location.pathname);
   showView('browse'); loadTracks(true);
 })();
 
