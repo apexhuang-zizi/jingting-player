@@ -154,6 +154,69 @@
     return { tracks, nextOffset: null };
   }
 
+
+  // ---------- 歌名中文：古典术语对照表 + 免费的 MyMemory 机器翻译 ----------
+  const GLOSS = [
+    ['Grande Valse Brillante', '华丽大圆舞曲'], ['Grande Valse Brilliante', '华丽大圆舞曲'], ['Fantasie[- ]Impromptu', '幻想即兴曲'],
+    ['Allegro de Concert', '音乐会快板'], ['Goldberg Variations', '哥德堡变奏曲'], ['Well[- ]Tempered Clavier', '平均律钢琴曲集'],
+    ['Aria da Capo e Fine', '咏叹调（反复，终曲）'], ['Moonlight', '月光'], ['Path[eé]tique', '悲怆'], ['Appassionata', '热情'],
+    ['F[uü]r Elise', '致爱丽丝'], ['Heroic', '英雄'], ['Revolutionary', '革命'], ['Raindrop', '雨滴'], ['Minute', '小狗'],
+    ['Nocturnes?', '夜曲'], ['Ballades?', '叙事曲'], ['Sonatas?', '奏鸣曲'], ['Sonatinas?', '小奏鸣曲'], ['Waltz(es)?', '圆舞曲'], ['Valse', '圆舞曲'],
+    ['Mazurkas?', '玛祖卡'], ['Polonaises?', '波兰舞曲'], ['Preludes?', '前奏曲'], ['[EÉ]tudes?', '练习曲'], ['Impromptus?', '即兴曲'],
+    ['Fantas(y|ie|ia)', '幻想曲'], ['Scherzos?', '谐谑曲'], ['Berceuse', '摇篮曲'], ['Barcarolle', '船歌'], ['Tarantel(le|la)', '塔兰泰拉'],
+    ['Rondo', '回旋曲'], ['Variations?', '变奏曲'], ['Variatio', '变奏'], ['Aria', '咏叹调'], ['Fugues?', '赋格'], ['Canon(e)?', '卡农'],
+    ['Concerto', '协奏曲'], ['Symphony', '交响曲'], ['Suite', '组曲'], ['Bagatelle', '小品'], ['Songs? Without Words', '无词歌'],
+    ['Lullaby', '摇篮曲'], ['Minuet', '小步舞曲'], ['Gavotte', '加沃特舞曲'], ['Invention', '创意曲'], ['Toccata', '托卡塔'], ['Quodlibet', '集腋曲'],
+    ['Ouverture|Overture', '序曲'], ['Adagio', '柔板'], ['Andante', '行板'], ['Allegro', '快板'], ['Largo', '广板'], ['Presto', '急板'], ['Lento', '慢板'],
+    ['Piano', '钢琴'], ['sostenuto', '持续地'], ['cantabile', '如歌地'], ['con moto', '稍快'], ['ma non troppo', '但不过分'],
+    ['Ludwig van Beethoven', '贝多芬'], ['Beethoven', '贝多芬'], ['Fr[eé]d[eé]ric Chopin', '肖邦'], ['Chopin', '肖邦'],
+    ['Johann Sebastian Bach|J\\.\\s?S\\.\\s?Bach', '巴赫'], ['Bach', '巴赫'], ['Wolfgang Amadeus Mozart', '莫扎特'], ['Mozart', '莫扎特'],
+    ['Franz Schubert', '舒伯特'], ['Schubert', '舒伯特'], ['Franz Liszt', '李斯特'], ['Liszt', '李斯特'], ['Claude Debussy', '德彪西'], ['Debussy', '德彪西'],
+    ['Robert Schumann', '舒曼'], ['Schumann', '舒曼'], ['Tchaikovsky', '柴可夫斯基'], ['Brahms', '勃拉姆斯'], ['Mendelssohn', '门德尔松'],
+  ];
+  const KEY_NAMES = { major: '大调', minor: '小调' };
+  function glossTitle(text) {
+    let t = String(text || ''), hits = 0;
+    // 连在一起的文件名（NocturneOp.9No.1InBFlatMinor）先拆开
+    if (!/\s/.test(t)) t = t.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2');
+    t = t.replace(/\ba 1 ovvero 2 Clav\.?/gi, () => { hits++; return '（1 或 2 层键盘）'; }).replace(/\ba (\d) Clav\.?/gi, (m, n) => { hits++; return '（' + n + ' 层键盘）'; });
+    // 调性：in E flat major → 降E大调
+    t = t.replace(/\bin ([A-G])(?:[ -]?(flat|sharp))? (major|minor)\b/gi, (m, k, acc, mode) => { hits++; return (acc ? (/flat/i.test(acc) ? '降' : '升') : '') + k.toUpperCase() + KEY_NAMES[mode.toLowerCase()]; });
+    t = t.replace(/\b([A-G])(?:[ -]?(flat|sharp))?[ -](major|minor)\b/gi, (m, k, acc, mode) => { hits++; return (acc ? (/flat/i.test(acc) ? '降' : '升') : '') + k.toUpperCase() + KEY_NAMES[mode.toLowerCase()]; });
+    t = t.replace(/\bOp\.?\s*(\d+)/gi, (m, n) => { hits++; return '作品' + n; });
+    t = t.replace(/\b(?:no|nr|n°)\.?\s*(\d+)/gi, (m, n) => { hits++; return '第' + n + '号'; });
+    t = t.replace(/\bBWV\s*(\d+)/gi, (m, n) => { hits++; return 'BWV ' + n; });
+    for (const [en, zh] of GLOSS) t = t.replace(new RegExp('\\b(' + en + ')\\b', 'gi'), () => { hits++; return zh; });
+    return { text: t.replace(/\s{2,}/g, ' ').trim(), hits };
+  }
+  const hasCJK = s => /[\u3400-\u9fff]/.test(String(s || ''));
+  // 返回 { zh, how }：how 是 'gloss'（对照表）、'mt'（机器翻译）、'none'（本来就是中文）
+  async function translateTitle(text, env, cache) {
+    const src = String(text || '').trim();
+    if (!src) return { zh: '', how: 'none' };
+    if (hasCJK(src) && !/[A-Za-z]{3,}/.test(src)) return { zh: src, how: 'none' };
+    const g = glossTitle(src);
+    if (g.hits >= 1 && (!/[A-Za-z]{4,}/.test(g.text.replace(/BWV/g, '')) || g.hits >= 2)) return { zh: g.text, how: 'gloss' };
+    const key = 'mt:' + src;
+    if (cache && cache.get(key)) return { zh: cache.get(key), how: 'mt' };
+    const u = 'https://api.mymemory.translated.net/get?' + new URLSearchParams({ q: src.slice(0, 450), langpair: 'en|zh-CN' }).toString();
+    const r = await env.fetch(u);
+    if (!r.ok) throw new Error('翻译服务返回 HTTP ' + r.status);
+    const body = await r.json();
+    const zh = body && body.responseData && body.responseData.translatedText;
+    if (!zh || Number(body.responseStatus) >= 400 || /MYMEMORY WARNING|QUOTA/i.test(zh)) throw new Error('今天的免费翻译额度可能用完了');
+    if (cache) cache.set(key, zh);
+    return { zh, how: 'mt' };
+  }
+  function TranslationCache(storage) {
+    const NAME = 'jingting.tr.v1';
+    const read = () => { try { return JSON.parse(storage.getItem(NAME)) || {}; } catch { return {}; } };
+    return {
+      get(k) { return read()[k]; },
+      set(k, v) { try { const all = read(); const keys = Object.keys(all); if (keys.length > 2000) delete all[keys[0]]; all[k] = v; storage.setItem(NAME, JSON.stringify(all)); } catch { /* 存不下就不存 */ } },
+    };
+  }
+
   // ---------- 本机记录 ----------
   // 事件：like / unlike / skip / complete（听完，留给推荐用，不改变喜欢和跳过的状态）
   function Store(storage) {
@@ -292,6 +355,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);

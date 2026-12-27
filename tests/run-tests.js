@@ -53,6 +53,16 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   const clEnv = { fetch: async u => /archive\.org/.test(u) ? { ok: false, status: 500 } : { ok: true, json: async () => ({ query: { pages: { 1: { pageid: 9, title: 'File:M.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://u/m.ogg', extmetadata: { Credit: { value: 'Recorded by Musopen' }, LicenseShortName: { value: 'CC0' } } }] } } } }) } };
   r = await JT.fetchClassics(clEnv, []); assert.deepEqual(r.tracks.map(t => t.id), ['wc:9'], '一边失败另一边照样出歌，重复的去掉'); assert.equal(r.nextOffset, null);
   await assert.rejects(JT.fetchClassics({ fetch: async () => { throw new Error('offline'); } }, []), /连不上/);
+  // 歌名中文
+  assert.equal(JT.glossTitle('Nocturne Op. 9 no. 2 in E flat major').text, '夜曲 作品9 第2号 降E大调');
+  assert.equal(JT.glossTitle('NocturneOp.9No.1InBFlatMinor').text, '夜曲 作品9 第1号 降B小调');
+  const tc = JT.TranslationCache(mem()); let mmCalls = 0;
+  const mmEnv = { fetch: async u => { mmCalls++; return { ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: '夏日之雨' } }) }; } };
+  assert.deepEqual(await JT.translateTitle('Fantasie Impromptu Op. 66', mmEnv, tc), { zh: '幻想即兴曲 作品66', how: 'gloss' }); assert.equal(mmCalls, 0, '古典曲目不联网');
+  assert.deepEqual(await JT.translateTitle('Summer Rain', mmEnv, tc), { zh: '夏日之雨', how: 'mt' });
+  await JT.translateTitle('Summer Rain', mmEnv, tc); assert.equal(mmCalls, 1, '翻过的不再联网');
+  assert.equal((await JT.translateTitle('月光下', mmEnv, tc)).how, 'none');
+  await assert.rejects(JT.translateTitle('Night Drive', { fetch: async () => ({ ok: true, json: async () => ({ responseStatus: 429, responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }) }) }, tc), /额度/);
   // 自然音效
   const fu = new URL(JT.buildSoundUrl('FSKEY', 'birds', null, null, 2));
   assert.equal(fu.origin + fu.pathname, 'https://freesound.org/apiv2/search/'); assert.equal(fu.searchParams.get('token'), 'FSKEY');

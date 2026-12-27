@@ -27,7 +27,7 @@ function trackItem(t, onTap) {
   if (current() && current().id === t.id) li.classList.add('playing');
   const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; if (t.image) img.src = t.image;
   const main = document.createElement('div'); main.className = 't-main';
-  const n = document.createElement('div'); n.className = 't-name'; n.textContent = t.name;
+  const n = document.createElement('div'); n.className = 't-name'; n.textContent = t.name; n.dataset.lp = '1';
   const sub = document.createElement('div'); sub.className = 't-sub';
   sub.textContent = [t.artist, ...(t.tags.instruments || []).slice(0, 2), ...(t.tags.genres || []).slice(0, 2)].filter(Boolean).join(' · ');
   main.append(n, sub);
@@ -84,7 +84,7 @@ function start() {
   audio.play().catch(() => {});
   $('#player').hidden = false; document.body.classList.add('has-player');
   $('#pImg').src = t.image || '';
-  $('#pName').textContent = t.name;
+  setPlayerTitle(t.name);
   $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
   $('#pArtist').href = t.page;
   updateLikeBtn();
@@ -156,6 +156,41 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('nexttrack', () => next());       // 锁屏上的“下一首”不算不喜欢
   navigator.mediaSession.setActionHandler('previoustrack', () => prev());
 }
+
+// ---------- 长名字：播放条滚动显示、长按看全名和中文 ----------
+function setPlayerTitle(text) {
+  const box = $('#pName'), sp = box.firstElementChild;
+  sp.textContent = text; box.dataset.full = text; box.classList.remove('marq');
+  requestAnimationFrame(() => {
+    const d = sp.scrollWidth - box.clientWidth;
+    if (d > 4) { box.style.setProperty('--d', -d + 'px'); box.style.setProperty('--t', Math.max(6, d / 25) + 's'); box.classList.add('marq'); }
+  });
+}
+let trCache = null;
+try { trCache = JT.TranslationCache(window.localStorage); } catch (e) { trCache = null; }
+const lp = { timer: null, x: 0, y: 0, shown: false, eatClick: false };
+function showTip(text) {
+  $('#tip').hidden = false; $('#tipEn').textContent = text; $('#tipZh').textContent = '翻译中…';
+  JT.translateTitle(text, { fetch: u => fetch(u) }, trCache).then(r => {
+    if ($('#tipEn').textContent !== text) return;
+    $('#tipZh').textContent = r.how === 'none' ? '' : r.zh + (r.how === 'mt' ? '（机器翻译）' : '');
+  }).catch(e => { if ($('#tipEn').textContent === text) $('#tipZh').textContent = '暂时翻不了：' + e.message; });
+}
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-lp]'); if (!el) return;
+  lp.x = e.clientX; lp.y = e.clientY; clearTimeout(lp.timer);
+  lp.timer = setTimeout(() => {
+    lp.timer = null; lp.shown = true; lp.eatClick = true;
+    showTip(el.dataset.full || el.textContent.trim());
+    if (navigator.vibrate) navigator.vibrate(10);
+  }, 500);
+});
+document.addEventListener('pointermove', e => { if (lp.timer && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.timer); lp.timer = null; } });
+const lpEnd = () => { clearTimeout(lp.timer); lp.timer = null; if (lp.shown) { lp.shown = false; $('#tip').hidden = true; } };
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, lpEnd));
+// 长按之后松手的那一下点击不算（不然会顺手播放或打开链接）
+document.addEventListener('click', e => { if (lp.eatClick) { lp.eatClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
 
 // ---------- 页面 ----------
 // 每次换页都记进浏览器历史，这样安卓返回键会回到上一页，而不是直接退出

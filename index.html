@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header class="top">
@@ -90,7 +90,7 @@
     <p id="recordingsOff" class="hint" hidden>填好上面的 Key 才能放真实录音；下面的“噪音”不用 Key，现在就能听。</p>
     <div id="soundGroups"></div>
     <button id="stopAll" class="more">全部停止</button>
-    <p class="hint">可以同时开几种，叠在一起听。点 ♡ 收藏喜欢的录音，在“我喜欢的”里能找回来。定时关闭会让音乐和音效一起慢慢变小再停。</p>
+    <p class="hint">长按歌名或录音名可以看全名和中文。可以同时开几种，叠在一起听。点 ♡ 收藏喜欢的录音，在“我喜欢的”里能找回来。定时关闭会让音乐和音效一起慢慢变小再停。</p>
   </div>
 </section>
 
@@ -101,7 +101,7 @@
   <div class="row">
     <img id="pImg" alt="">
     <div class="meta">
-      <div id="pName" class="name"></div>
+      <div id="pName" class="name" data-lp="1"><span></span></div>
       <a id="pArtist" class="artist" target="_blank" rel="noopener"></a>
     </div>
     <button id="btnLike" class="icon" aria-label="喜欢">♡</button>
@@ -111,8 +111,9 @@
   <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
 </div>
 <audio id="audio" preload="auto"></audio>
-<script src="lib.js?v=7"></script>
-<script src="app.js?v=7"></script>
-<script src="nature.js?v=7"></script>
+<div id="tip" class="tip" hidden role="status"><div id="tipEn"></div><div id="tipZh"></div></div>
+<script src="lib.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="nature.js?v=8"></script>
 </body>
 </html>

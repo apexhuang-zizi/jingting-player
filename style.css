@@ -128,3 +128,18 @@ input[type=range].s-vol{flex:1 1 auto;width:auto;min-width:60px;margin:0;height:
 .s-credit:empty{display:none}
 .s-group{margin:14px 0 6px}
 @media (max-width:380px){.s-label{width:4em;font-size:14px}.s-play{width:36px;height:36px}.s-heart,.s-next{min-width:36px}.s-credit{margin-left:42px}}
+
+/* ---------- 长名字 ---------- */
+.t-name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;word-break:break-word}
+#pName{overflow:hidden;white-space:nowrap;text-overflow:clip}
+#pName span{display:inline-block;white-space:nowrap}
+#pName:not(.marq){text-overflow:ellipsis}
+#pName:not(.marq) span{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+#pName.marq span{animation:jt-marq var(--t,8s) linear infinite alternate}
+@keyframes jt-marq{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(var(--d,0))}}
+@media (prefers-reduced-motion:reduce){#pName.marq span{animation:none}}
+[data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tip{position:fixed;left:12px;right:12px;bottom:calc(160px + env(safe-area-inset-bottom));z-index:50;max-width:560px;margin:0 auto;background:#2a2e38;border:1px solid var(--accent);border-radius:14px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.45);pointer-events:none}
+#tipEn{font-size:15px;line-height:1.4;word-break:break-word}
+#tipZh{font-size:17px;color:var(--accent);margin-top:6px;line-height:1.4}
+#tipZh:empty{display:none}

@@ -44,6 +44,7 @@
   function showSound(c) {
     const x = sound(c); if (!x) return;
     setCredit(c, '录音：' + x.name + ' · ' + x.user + '（Freesound，' + (x.license || 'CC0') + '）', x.page);
+    const cr = c.el.querySelector('.s-credit'); cr.dataset.lp = '1'; cr.dataset.full = x.name;
     updateHeart(c);
   }
   function updateHeart(c) {
@@ -286,6 +287,7 @@
       const main = document.createElement('div'); main.className = 't-main';
       const n = document.createElement('div'); n.className = 't-name'; n.textContent = s.label;
       const sub = document.createElement('div'); sub.className = 't-sub'; sub.textContent = f.clip.name + ' · ' + f.clip.user;
+      sub.dataset.lp = '1'; sub.dataset.full = f.clip.name;
       main.append(n, sub);
       const del = document.createElement('button'); del.className = 'icon fav'; del.textContent = '♥'; del.setAttribute('aria-label', '取消收藏');
       del.onclick = e => { e.stopPropagation(); prefs.toggleFav(f.soundId, f.clip); renderFavs(); const c = channels[f.soundId]; if (c && c.el) updateHeart(c); };
