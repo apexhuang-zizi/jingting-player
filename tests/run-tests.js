@@ -53,6 +53,15 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   const clEnv = { fetch: async u => /archive\.org/.test(u) ? { ok: false, status: 500 } : { ok: true, json: async () => ({ query: { pages: { 1: { pageid: 9, title: 'File:M.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://u/m.ogg', extmetadata: { Credit: { value: 'Recorded by Musopen' }, LicenseShortName: { value: 'CC0' } } }] } } } }) } };
   r = await JT.fetchClassics(clEnv, []); assert.deepEqual(r.tracks.map(t => t.id), ['wc:9'], '一边失败另一边照样出歌，重复的去掉'); assert.equal(r.nextOffset, null);
   await assert.rejects(JT.fetchClassics({ fetch: async () => { throw new Error('offline'); } }, []), /连不上/);
+  // 多个标签之间要用网址里的 +（空格），不能是字面的 %2B
+  const raw1 = JT.buildUrl('K', { cat: 'chinese', instrumental: true });
+  assert.ok(raw1.includes('fuzzytags=chinese+china+asian'), '标签用 + 分隔'); assert.ok(!raw1.includes('%2B'), '不能出现 %2B');
+  assert.ok(JT.buildUrl('K', { cat: 'light' }).includes('fuzzytags=relaxation+easylistening'));
+  const steps = []; const chainEnv = { fetch: async u => { const sp = new URL(u).searchParams; steps.push([sp.get('fuzzytags') ? 'tags' : 'search:' + sp.get('search'), sp.get('vocalinstrumental')]);
+    return { ok: true, json: async () => ({ headers: { status: 'success' }, results: steps.length < 3 ? [] : [mk('88', ['world'])] }) }; } };
+  r = await JT.fetchTracks('K', { cat: 'chinese', instrumental: true }, chainEnv, []);
+  assert.deepEqual(steps, [['tags', 'instrumental'], ['tags', null], ['search:chinese', null]], '空了就先放开纯音乐，再改文字搜索');
+  assert.deepEqual(r.tracks.map(t => t.id), ['88']);
   // 歌名中文
   assert.equal(JT.glossTitle('Nocturne Op. 9 no. 2 in E flat major').text, '夜曲 作品9 第2号 降E大调');
   assert.equal(JT.glossTitle('NocturneOp.9No.1InBFlatMinor').text, '夜曲 作品9 第1号 降B小调');

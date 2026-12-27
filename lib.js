@@ -11,7 +11,7 @@
     { id: 'light',     label: '轻音乐', fuzzytags: 'relaxation+easylistening+newage+calm' },
     { id: 'classical', label: '古典',   fuzzytags: 'classical+orchestral' },
     // 命中任意一个标签就算（fuzzytags 是“或”），不再叠搜索词
-    { id: 'chinese',   label: '中国风', fuzzytags: 'chinese+china+asian+oriental+guzheng+erhu+pipa+dizi+suona+harmonica' },
+    { id: 'chinese',   label: '中国风', fuzzytags: 'chinese+china+asian+oriental+guzheng+erhu+pipa+dizi+suona+harmonica', fallbackSearch: 'chinese' },
     // 中文歌词、带人声；结果太少时退回搜索 chinese / mandarin
     { id: 'cvocal',    label: '华语歌声', lang: 'zh', vocal: true, fallbackSearch: 'chinese mandarin' },
     // 钢琴名曲不走 Jamendo，见下面 fetchClassics
@@ -34,9 +34,12 @@
     const cat = CATEGORIES.find(c => c.id === q.cat) || CATEGORIES[0];
     if (search) p.set('search', search);
     else if (cat.lang) { p.set('lang', cat.lang); if (q.fallback) p.set('search', cat.fallbackSearch); }
-    else { p.set('fuzzytags', cat.fuzzytags); if (cat.search) p.set('search', cat.search); }
+    // 注意：Jamendo 要的分隔符是网址里的“+”（也就是空格），不能写成字面上的“+”号，
+    // 否则整串会被当成一个标签，一首都搜不到。所以这里换成空格，让浏览器编码成 +
+    else if (q.fallback === 'search') p.set('search', cat.fallbackSearch || cat.fuzzytags.split('+')[0]);
+    else { p.set('fuzzytags', cat.fuzzytags.replace(/\+/g, ' ')); if (cat.search) p.set('search', cat.search); }
     if (!search && cat.vocal) p.set('vocalinstrumental', 'vocal');
-    else if (q.instrumental) p.set('vocalinstrumental', 'instrumental');
+    else if (q.instrumental && !q.fallback) p.set('vocalinstrumental', 'instrumental');
     return (apiBase || API) + '/tracks/?' + p.toString();
   }
 
@@ -89,8 +92,11 @@
     }
     const raw = Array.isArray(body.results) ? body.results : [];
     const cat = CATEGORIES.find(c => c.id === q.cat);
-    if (!raw.length && !q.search && !q.fallback && !(q.offset | 0) && cat && cat.fallbackSearch) {
-      return fetchTracks(clientId, Object.assign({}, q, { fallback: true }), env, skippedIds);
+    // 一首都没有时放宽条件再试：先不限纯音乐，再改成按文字搜索
+    if (!raw.length && !q.search && !(q.offset | 0) && cat) {
+      if (cat.lang && !q.fallback) return fetchTracks(clientId, Object.assign({}, q, { fallback: true }), env, skippedIds);
+      if (cat.fuzzytags && !q.fallback && q.instrumental) return fetchTracks(clientId, Object.assign({}, q, { fallback: 'any' }), env, skippedIds);
+      if (cat.fuzzytags && q.fallback !== 'search' && cat.fallbackSearch) return fetchTracks(clientId, Object.assign({}, q, { fallback: 'search' }), env, skippedIds);
     }
     const skipped = new Set(skippedIds || []);
     const tracks = raw.map(slimTrack).filter(t => t.audio && !hasBlockedTag(t) && !skipped.has(t.id));
