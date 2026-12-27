@@ -7,6 +7,8 @@
   // 带这些标签的歌不推：常带刻意的杂音或低保真效果
   const BLOCKED_TAGS = ['lofi', 'lo-fi', 'noise', 'vinyl', 'chiptune', '8bit'];
   const CATEGORIES = [
+    // 为你推荐：按你喜欢和跳过的标签打分，见下面 fetchRecommendations
+    { id: 'foryou',    label: '为你推荐', foryou: true },
     { id: 'piano',     label: '钢琴',   fuzzytags: 'piano' },
     { id: 'light',     label: '轻音乐', fuzzytags: 'relaxation+easylistening+newage+calm' },
     { id: 'classical', label: '古典',   fuzzytags: 'classical+orchestral' },
@@ -26,12 +28,15 @@
       client_id: clientId, format: 'json', limit: String(LIMIT), offset: String(Math.max(0, q.offset | 0)),
       include: 'musicinfo licenses',
       audioformat: 'mp32',        // 高音质 VBR，不用默认的 96kbps
+      audiodlformat: 'mp32',      // 下载也用高音质
       imagesize: '300',
       durationbetween: '60_1500', // 去掉太短的片段
       boost: 'popularity_total',
     });
     const search = String(q.search || '').trim().slice(0, 100);
-    const cat = CATEGORIES.find(c => c.id === q.cat) || CATEGORIES[0];
+    const piano = CATEGORIES.find(c => c.id === 'piano');
+    let cat = CATEGORIES.find(c => c.id === q.cat) || piano;
+    if (!cat.fuzzytags && !cat.lang) cat = piano;   // 为你推荐、钢琴名曲不走这里
     if (search) p.set('search', search);
     else if (cat.lang) { p.set('lang', cat.lang); if (q.fallback) p.set('search', cat.fallbackSearch); }
     // 注意：Jamendo 要的分隔符是网址里的“+”（也就是空格），不能写成字面上的“+”号，
@@ -49,7 +54,7 @@
       id: String(t.id), name: String(t.name || ''), artist: String(t.artist_name || ''), album: String(t.album_name || ''),
       duration: Number(t.duration) || 0, image: t.album_image || t.image || '', audio: t.audio || '',
       page: t.shareurl || ('https://www.jamendo.com/track/' + t.id), license: t.license_ccurl || '',
-      downloadAllowed: !!t.audiodownload_allowed,
+      downloadAllowed: !!t.audiodownload_allowed, download: t.audiodownload_allowed ? (t.audiodownload || '') : '',
       tags: { genres: tags.genres || [], instruments: tags.instruments || [], vartags: tags.vartags || [] },
       vocal: mi.vocalinstrumental || '', speed: mi.speed || '',
     };
@@ -122,7 +127,7 @@
     return files.filter(f => f.format === 'VBR MP3' && f.name).map(f => ({
       id: 'ia:' + item.id + ':' + f.name, name: f.title || cleanTitle(f.name), artist: item.artist, album: item.album,
       duration: parseLen(f.length), image: '', audio: 'https://archive.org/download/' + item.id + '/' + encodeURIComponent(f.name).replace(/%2F/g, '/'),
-      page: 'https://archive.org/details/' + item.id, license: item.license, downloadAllowed: true, tags: classicTags, vocal: 'instrumental', speed: '',
+      page: 'https://archive.org/details/' + item.id, license: item.license, downloadAllowed: true, download: 'https://archive.org/download/' + item.id + '/' + encodeURIComponent(f.name), tags: classicTags, vocal: 'instrumental', speed: '',
     }));
   }
   function commonsTracks(body) {
@@ -138,7 +143,7 @@
       const title = String(pg.title || '').replace(/^File:/, '').replace(/\.(ogg|oga|flac|mp3|wav|opus)$/i, '');
       out.push({ id: 'wc:' + pg.pageid, name: title, artist: 'Musopen', album: 'Wikimedia Commons', duration: Number(ii.duration) || 0, image: '',
         audio: ii.url, page: ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(pg.title)), license: lic,
-        downloadAllowed: true, tags: classicTags, vocal: 'instrumental', speed: '' });
+        downloadAllowed: true, download: ii.url, tags: classicTags, vocal: 'instrumental', speed: '' });
     }
     return out;
   }
@@ -223,6 +228,51 @@
     };
   }
 
+
+  // ---------- 为你推荐 ----------
+  const TAG_ZH = { piano: '钢琴', calm: '平静', relaxation: '放松', relaxing: '放松', ambient: '氛围', classical: '古典', guitar: '吉他', acousticguitar: '原声吉他',
+    newage: '新世纪', easylistening: '轻松', cinematic: '电影感', chillout: '舒缓', soundtrack: '配乐', acoustic: '原声', strings: '弦乐', violin: '小提琴',
+    cello: '大提琴', flute: '长笛', orchestral: '管弦', meditation: '冥想', romantic: '浪漫', peaceful: '宁静', sad: '忧伤', melancholic: '忧郁', happy: '欢快',
+    dreamy: '梦幻', world: '世界音乐', jazz: '爵士', pop: '流行', folk: '民谣', electronic: '电子', lounge: '休闲', emotional: '动情', soft: '柔和',
+    chinese: '中国风', asian: '亚洲', oriental: '东方', guzheng: '古筝', erhu: '二胡', pipa: '琵琶', dizi: '笛子', suona: '唢呐', harmonica: '口琴', vocal: '人声', singersongwriter: '唱作' };
+  const tagLabel = t => TAG_ZH[String(t).toLowerCase()] || t;
+  // 喜欢 +3，取消喜欢 -3，听完 +1，跳过 -1（开头 15 秒内就跳过 -2）
+  function tagScores(events) {
+    const sc = {};
+    for (const ev of events || []) {
+      const w = ev.action === 'like' ? 3 : ev.action === 'unlike' ? -3 : ev.action === 'complete' ? 1 : ev.action === 'skip' ? ((ev.listenedSec || 0) < 15 ? -2 : -1) : 0;
+      if (!w || !ev.track || !ev.track.tags) continue;
+      const t = ev.track.tags;
+      for (const tag of new Set([...(t.genres || []), ...(t.instruments || []), ...(t.vartags || [])].map(x => String(x).toLowerCase()))) sc[tag] = (sc[tag] || 0) + w;
+    }
+    return sc;
+  }
+  function topTags(sc, n) {
+    return Object.entries(sc).filter(([t, v]) => v > 0 && !BLOCKED_TAGS.includes(t)).sort((a, b) => b[1] - a[1]).slice(0, n || 4).map(x => x[0]);
+  }
+  function scoreTrack(t, sc) {
+    return [...t.tags.genres, ...t.tags.instruments, ...t.tags.vartags].reduce((a, x) => a + (sc[String(x).toLowerCase()] || 0), 0);
+  }
+  async function fetchRecommendations(clientId, q, env, store) {
+    const sum = store.summary();
+    if (sum.liked.length < 3) throw Object.assign(new Error('先多点几首喜欢'), { code: 'NEED_LIKES', have: sum.liked.length });
+    const sc = tagScores(store.events());
+    const tags = topTags(sc, 4);
+    if (!tags.length) throw Object.assign(new Error('还看不出你的口味'), { code: 'NEED_LIKES', have: sum.liked.length });
+    if (!clientId) throw Object.assign(new Error('还没填 Key'), { code: 'NO_KEY' });
+    const p = new URL(buildUrl(clientId, { offset: q.offset, instrumental: q.instrumental }, env.apiBase));
+    p.searchParams.set('fuzzytags', tags.join(' '));
+    p.searchParams.set('limit', '60');
+    const body = await getJson(p.toString(), env);
+    const h = body.headers || {};
+    if (h.status && h.status !== 'success') throw Object.assign(new Error('Jamendo 报错：' + (h.error_message || h.status)), { code: /client/i.test(String(h.error_message)) ? 'BAD_KEY' : 'UPSTREAM' });
+    const raw = Array.isArray(body.results) ? body.results : [];
+    const seen = new Set([...sum.liked.map(t => t.id), ...sum.skippedIds]);
+    const tracks = raw.map(slimTrack).filter(t => t.audio && !hasBlockedTag(t) && !seen.has(t.id))
+      .map(t => ({ t, s: scoreTrack(t, sc) })).filter(x => x.s > -3).sort((a, b) => b.s - a.s).map(x => x.t);
+    return { tracks, nextOffset: raw.length < 60 ? null : (q.offset | 0) + 60, reason: tags };
+  }
+
   // ---------- 本机记录 ----------
   // 事件：like / unlike / skip / complete（听完，留给推荐用，不改变喜欢和跳过的状态）
   function Store(storage) {
@@ -244,6 +294,7 @@
         for (const ev of latest.values()) { if (ev.action === 'like') liked.push(ev.track); if (ev.action === 'skip') skippedIds.push(ev.track.id); }
         return { liked: liked.reverse(), skippedIds };
       },
+      events() { return read().events; },
       exportText() { return JSON.stringify(read(), null, 1); },
     };
   }
@@ -361,6 +412,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { tagLabel, tagScores, topTags, fetchRecommendations, glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);

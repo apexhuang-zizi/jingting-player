@@ -143,3 +143,31 @@ input[type=range].s-vol{flex:1 1 auto;width:auto;min-width:60px;margin:0;height:
 #tipEn{font-size:15px;line-height:1.4;word-break:break-word}
 #tipZh{font-size:17px;color:var(--accent);margin-top:6px;line-height:1.4}
 #tipZh:empty{display:none}
+
+/* ---------- 列表上方压缩：分类一行滑动，搜索收成放大镜，纯音乐小开关 ---------- */
+#browse.view{padding-top:8px}
+.filterbar{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:0 16px 2px;-webkit-overflow-scrolling:touch}
+.filterbar::-webkit-scrollbar{display:none}
+.filterbar .chips{display:flex;flex-wrap:nowrap;gap:6px;margin:0}
+.filterbar .chips button{flex:none;white-space:nowrap;min-height:36px;padding:6px 12px}
+.fbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;min-width:36px;padding:6px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--text);white-space:nowrap}
+.fbtn.on{border-color:var(--accent);color:var(--accent)}
+.fbtn.toggle{margin:0;color:var(--muted)}
+.fbtn.toggle input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.fbtn.toggle:has(input:checked){color:var(--accent);border-color:var(--accent)}
+.search{margin:0 0 6px}
+.search[hidden]{display:none}
+.search input,.search button{min-height:40px}
+.sclose{padding:0 12px;border-radius:10px;background:var(--card)!important;color:var(--muted)!important;border:1px solid var(--line)}
+.reason{color:var(--accent);font-size:13px;margin:2px 0 4px}
+.reason[hidden]{display:none}
+.icon.dl{font-size:22px;color:var(--muted)}
+.icon.dl[hidden]{display:none}
+.tracks .icon.dl{width:40px;height:40px;flex:none}
+/* 自然音效页签同样压缩 */
+#nature.view{padding-top:8px}
+.timer{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:0 16px 2px;gap:6px}
+.timer::-webkit-scrollbar{display:none}
+.timer button{flex:none;min-height:36px;padding:6px 12px;white-space:nowrap}
+.timer span{flex:none;white-space:nowrap}
+#recordingsOff{margin:2px 0 4px}

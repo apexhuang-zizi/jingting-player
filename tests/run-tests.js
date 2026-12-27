@@ -62,6 +62,26 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   r = await JT.fetchTracks('K', { cat: 'chinese', instrumental: true }, chainEnv, []);
   assert.deepEqual(steps, [['tags', 'instrumental'], ['tags', null], ['search:chinese', null]], '空了就先放开纯音乐，再改文字搜索');
   assert.deepEqual(r.tracks.map(t => t.id), ['88']);
+  // 为你推荐
+  const rs = JT.Store(mem());
+  const tk = (id, genres, inst, vt) => ({ id, name: 'S' + id, tags: { genres, instruments: inst, vartags: vt } });
+  await assert.rejects(JT.fetchRecommendations('K', {}, okEnv(body), rs), e => e.code === 'NEED_LIKES' && e.have === 0);
+  rs.add('like', tk('a', ['classical'], ['piano'], ['calm'])); rs.add('like', tk('b', ['newage'], ['piano'], ['calm'])); rs.add('like', tk('c', ['ambient'], ['piano'], []));
+  rs.add('skip', tk('d', ['rock'], ['guitar'], ['energetic']), 3); rs.add('complete', tk('a', ['classical'], ['piano'], ['calm']));
+  const sc = JT.tagScores(rs.events()); assert.equal(sc.piano, 10); assert.equal(sc.rock, -2); assert.equal(sc.classical, 4);
+  assert.deepEqual(JT.topTags(sc, 2), ['piano', 'calm']);
+  const recUrls = [];
+  const recEnv = { fetch: async u => { recUrls.push(u); return { ok: true, json: async () => ({ headers: { status: 'success' }, results: [
+    { id: 'x1', name: 'Rock', artist_name: 'r', audio: 'https://a/1', musicinfo: { tags: { genres: ['rock'], instruments: ['guitar'], vartags: ['energetic'] } } },
+    { id: 'x2', name: 'Calm piano', artist_name: 'p', audio: 'https://a/2', audiodownload_allowed: true, audiodownload: 'https://dl/2', musicinfo: { tags: { genres: ['classical'], instruments: ['piano'], vartags: ['calm'] } } },
+    { id: 'a', name: 'Liked', artist_name: 'p', audio: 'https://a/3', musicinfo: { tags: { genres: [], instruments: ['piano'], vartags: [] } } },
+    { id: 'x3', name: 'Ambient', artist_name: 'q', audio: 'https://a/4', audiodownload_allowed: false, audiodownload: 'https://dl/4', musicinfo: { tags: { genres: ['ambient'], instruments: [], vartags: [] } } }] }) }; } };
+  r = await JT.fetchRecommendations('K', { offset: 0 }, recEnv, rs);
+  assert.ok(recUrls[0].includes('fuzzytags=piano+calm+classical'), recUrls[0]);
+  assert.deepEqual(r.tracks.map(t => t.id), ['x2', 'x3'], '按分数排序，不出已喜欢的，讨厌的风格不出');
+  assert.deepEqual(r.reason, ['piano', 'calm', 'classical', 'newage']); assert.equal(JT.tagLabel('piano'), '钢琴');
+  assert.equal(r.tracks[0].download, 'https://dl/2', '音乐人允许下载才有下载链接'); assert.equal(r.tracks[1].download, '', '不允许下载的没有链接');
+  assert.ok(new URL(JT.buildUrl('K', { cat: 'piano' })).searchParams.get('audiodlformat') === 'mp32');
   // 歌名中文
   assert.equal(JT.glossTitle('Nocturne Op. 9 no. 2 in E flat major').text, '夜曲 作品9 第2号 降E大调');
   assert.equal(JT.glossTitle('NocturneOp.9No.1InBFlatMinor').text, '夜曲 作品9 第1号 降B小调');

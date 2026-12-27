@@ -40,12 +40,20 @@ function trackItem(t, onTap) {
 function renderBrowse() {
   const ul = $('#trackList'); ul.innerHTML = '';
   state.browse.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.browse, i))));
-  if (!state.browse.length && !state.loading) ul.innerHTML = '<li class="status">这里暂时没有歌，换个分类或搜索词试试。</li>';
+  if (!state.browse.length && !state.loading) { const li = document.createElement('li'); li.className = 'status'; li.textContent = state.emptyMsg || '这里暂时没有歌，换个分类或搜索词试试。'; ul.append(li); }
   $('#more').hidden = state.nextOffset == null || !state.browse.length;
 }
 function renderLiked() {
   const ul = $('#likedList'); ul.innerHTML = '';
-  state.liked.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.liked, i))));
+  state.liked.forEach((t, i) => {
+    const li = trackItem(t, () => playQueue(state.liked, i));
+    if (canDownload(t)) {
+      const b = document.createElement('button'); b.className = 'icon dl'; b.textContent = '⤓'; b.setAttribute('aria-label', '下载到手机');
+      b.onclick = e => { e.stopPropagation(); downloadTrack(t); };
+      li.append(b);
+    }
+    ul.append(li);
+  });
   $('#likedEmpty').hidden = state.liked.length > 0;
   $('#likeCount').textContent = state.liked.length ? '(' + state.liked.length + ')' : '';
   if (window.JTNature) window.JTNature.renderFavs();
@@ -53,18 +61,22 @@ function renderLiked() {
 
 async function loadTracks(reset) {
   if (state.loading) return;
-  if (reset) { state.browse = []; state.nextOffset = 0; $('#trackList').innerHTML = '<li class="status">正在找歌…</li>'; }
+  if (reset) { state.browse = []; state.nextOffset = 0; state.emptyMsg = ''; $('#trackList').innerHTML = '<li class="status">正在找歌…</li>'; }
   if (state.nextOffset == null) return;
   state.loading = true;
   try {
-    const r = (!state.search && state.cat === 'classics')
-      ? await JT.fetchClassics(env, store.summary().skippedIds)
-      : await JT.fetchTracks(store.getKey(), { offset: state.nextOffset, search: state.search, cat: state.cat, instrumental: $('#instrumental').checked }, env, store.summary().skippedIds);
+    const q = { offset: state.nextOffset, search: state.search, cat: state.cat, instrumental: $('#instrumental').checked };
+    const r = (!state.search && state.cat === 'classics') ? await JT.fetchClassics(env, store.summary().skippedIds)
+      : (!state.search && state.cat === 'foryou') ? await JT.fetchRecommendations(store.getKey(), q, env, store)
+      : await JT.fetchTracks(store.getKey(), q, env, store.summary().skippedIds);
+    const reason = $('#reason');
+    if (r.reason && r.reason.length) { reason.textContent = '因为你喜欢 ' + r.reason.map(JT.tagLabel).join('、'); reason.hidden = false; } else if (reset) reason.hidden = true;
     const seen = new Set(state.browse.map(t => t.id));
     state.browse.push(...r.tracks.filter(t => !seen.has(t.id)));
     state.nextOffset = r.nextOffset;
     notice('');
   } catch (e) {
+    if (e.code === 'NEED_LIKES') { $('#reason').hidden = true; state.nextOffset = null; state.emptyMsg = '为你推荐要先有 3 首喜欢的歌（现在 ' + (e.have || 0) + ' 首）。去别的分类听歌时点 ♥ 就行。'; return; }
     if (e.code === 'NO_KEY' || e.code === 'BAD_KEY') { showView('keySetup'); $('#keyMsg').textContent = e.code === 'BAD_KEY' ? 'Jamendo 说这个 Key 不对，请再检查一下。' : ''; }
     else notice('拉歌失败：' + e.message);
     state.nextOffset = null;
@@ -88,6 +100,7 @@ function start() {
   $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
   $('#pArtist').href = t.page;
   updateLikeBtn();
+  $('#btnDl').hidden = !canDownload(t);
   document.querySelectorAll('.tracks li').forEach(li => li.classList.toggle('playing', li.dataset.id === t.id));
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: t.artist, album: t.album, artwork: t.image ? [{ src: t.image, sizes: '300x300', type: 'image/jpeg' }] : [] });
@@ -157,6 +170,29 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('previoustrack', () => prev());
 }
 
+// ---------- 下载到手机（只给音乐人允许下载的歌，用来源网站自己的下载链接） ----------
+const canDownload = t => !!(t && t.downloadAllowed && t.download);
+function safeName(t) { return ((t.artist ? t.artist + ' - ' : '') + t.name).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.mp3'; }
+async function downloadTrack(t) {
+  if (!canDownload(t)) return;
+  notice('正在下载“' + t.name + '”，会存进手机的“下载”文件夹…');
+  try {
+    const r = await fetch(t.download);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = u; a.download = safeName(t); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    notice('“' + t.name + '”已下载，在手机的“下载”文件夹里，断网也能用手机的音乐播放器听。');
+  } catch (e) {
+    // 浏览器不让网页直接取文件时，改为打开来源网站的下载链接
+    const a = document.createElement('a'); a.href = t.download; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove();
+    notice('已打开“' + t.name + '”的下载链接；如果是播放页面，点菜单里的“下载”保存。');
+  }
+  setTimeout(() => notice(''), 6000);
+}
+$('#btnDl').onclick = () => downloadTrack(current());
+
 // ---------- 长名字：播放条滚动显示、长按看全名和中文 ----------
 function setPlayerTitle(text) {
   const box = $('#pName'), sp = box.firstElementChild;
@@ -219,6 +255,15 @@ $('#searchForm').onsubmit = e => {
   document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', !state.search && x.dataset.cat === state.cat));
   loadTracks(true);
 };
+function openSearch(open) {
+  $('#searchForm').hidden = !open; $('#btnSearch').classList.toggle('on', open);
+  if (open) setTimeout(() => $('#searchInput').focus(), 0);
+}
+$('#btnSearch').onclick = () => openSearch($('#searchForm').hidden);
+$('#btnSearchClose').onclick = () => {
+  openSearch(false);
+  if (state.search) { state.search = ''; $('#searchInput').value = ''; saveUi({ search: '' }); document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', x.dataset.cat === state.cat)); loadTracks(true); }
+};
 $('#instrumental').onchange = () => { saveUi({ instrumental: $('#instrumental').checked }); loadTracks(true); };
 $('#more').onclick = () => loadTracks(false);
 
@@ -241,7 +286,7 @@ $('#btnCopyLog').onclick = async () => {
 (function init() {
   const ui = loadUi();
   if (ui.cat && JT.CATEGORIES.some(c => c.id === ui.cat)) state.cat = ui.cat;
-  if (ui.search) { state.search = String(ui.search).slice(0, 100); $('#searchInput').value = state.search; }
+  if (ui.search) { state.search = String(ui.search).slice(0, 100); $('#searchInput').value = state.search; $('#searchForm').hidden = false; $('#btnSearch').classList.add('on'); }
   if (typeof ui.instrumental === 'boolean') $('#instrumental').checked = ui.instrumental;
   const chips = $('#chips');
   for (const c of JT.CATEGORIES) {
@@ -250,6 +295,7 @@ $('#btnCopyLog').onclick = async () => {
     b.onclick = () => {
       state.cat = c.id; state.search = ''; $('#searchInput').value = ''; saveUi({ cat: c.id, search: '' });
       chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
       loadTracks(true);
     };
     chips.append(b);

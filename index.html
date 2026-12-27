@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header class="top">
@@ -48,12 +48,17 @@
 </section>
 
 <section id="browse" class="view">
-  <form id="searchForm" class="search">
+  <div class="filterbar">
+    <button id="btnSearch" class="fbtn" aria-label="搜索"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <div id="chips" class="chips"></div>
+    <label class="fbtn toggle"><input type="checkbox" id="instrumental" checked> 纯音乐</label>
+  </div>
+  <form id="searchForm" class="search" hidden>
     <input id="searchInput" type="search" placeholder="搜歌名、音乐人或风格（英文更准）" enterkeyhint="search">
     <button type="submit">搜</button>
+    <button type="button" id="btnSearchClose" class="sclose" aria-label="收起搜索">✕</button>
   </form>
-  <div id="chips" class="chips"></div>
-  <label class="toggle"><input type="checkbox" id="instrumental" checked> 只要纯音乐</label>
+  <p id="reason" class="reason" hidden></p>
   <ul id="trackList" class="tracks"></ul>
   <button id="more" class="more" hidden>再来一些</button>
 </section>
@@ -105,6 +110,7 @@
       <a id="pArtist" class="artist" target="_blank" rel="noopener"></a>
     </div>
     <button id="btnLike" class="icon" aria-label="喜欢">♡</button>
+    <button id="btnDl" class="icon dl" aria-label="下载到手机" hidden>⤓</button>
     <button id="btnPlay" class="icon big" aria-label="播放">▶</button>
     <button id="btnSkip" class="icon" aria-label="跳过，不喜欢">⏭</button>
   </div>
@@ -112,8 +118,8 @@
 </div>
 <audio id="audio" preload="auto"></audio>
 <div id="tip" class="tip" hidden role="status"><div id="tipEn"></div><div id="tipZh"></div></div>
-<script src="lib.js?v=10"></script>
-<script src="app.js?v=10"></script>
-<script src="nature.js?v=10"></script>
+<script src="lib.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script src="nature.js?v=11"></script>
 </body>
 </html>
