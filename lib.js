@@ -115,43 +115,55 @@
   // ---------- 自然音效（Freesound） ----------
   const FS_API = 'https://freesound.org/apiv2';
   const FS_KEY_NAME = 'jingting.freesoundKey';
+  // 每种只用一两个核心词（Freesound 会要求所有词同时出现），减号表示排除
   const SOUNDS = [
-    { id: 'rain',   label: '下雨', query: 'rain -thunder -music -voice -talking' },
-    { id: 'waves',  label: '海浪', query: 'ocean waves beach -music -voice -talking' },
-    { id: 'birds',  label: '鸟鸣', query: 'birds birdsong forest morning -music -voice -traffic' },
+    { id: 'rain',   label: '下雨', query: 'rain -thunder -music -voice -talking -people' },
+    { id: 'waves',  label: '海浪', query: 'ocean waves -music -voice -people' },
+    { id: 'birds',  label: '鸟鸣', query: 'birdsong -music -voice -traffic' },
     { id: 'wind',   label: '风声', query: 'wind -music -voice -microphone' },
-    { id: 'stream', label: '溪水', query: 'stream creek water flowing -music -voice -traffic' },
+    { id: 'stream', label: '溪水', query: 'stream water -music -voice -traffic' },
   ];
-  function buildSoundUrl(token, soundId, path, apiBase) {
+  const PAGE_SIZE = 40;
+  function buildSoundUrl(token, soundId, path, apiBase, page) {
     const s = SOUNDS.find(x => x.id === soundId);
     if (!s) throw new Error('unknown sound');
     const p = new URLSearchParams({
       query: s.query,
-      // 只要 CC0 授权、两分钟以上的录音，按评分排
-      filter: 'license:"Creative Commons 0" duration:[120 TO 1800] avg_rating:[3.5 TO 5]',
-      sort: 'rating_desc',
+      filter: 'duration:[60 TO 1800]',   // 一分钟以上；授权在下面自己筛
+      sort: 'downloads_desc',            // 下载多的通常是好录音
       fields: 'id,name,username,duration,previews,license,avg_rating,num_ratings,url',
-      page_size: '20',
+      page_size: String(PAGE_SIZE),
+      page: String(page || 1),
       token,
     });
     return (apiBase || FS_API) + (path || '/search/') + '?' + p.toString();
+  }
+  // 只要 CC0 和 CC-BY（署名）；不要非商用、采样等限制更多的授权
+  function licenseKind(lic) {
+    const l = String(lic || '').toLowerCase();
+    if (l.includes('/zero/') || l === 'creative commons 0' || l === 'cc0') return 'CC0';
+    if (l === 'attribution' || /\/licenses\/by\/\d/.test(l)) return 'CC-BY';
+    return '';
   }
   function slimSound(x) {
     const pv = x.previews || {};
     return { id: String(x.id), name: String(x.name || ''), user: String(x.username || ''), duration: Number(x.duration) || 0,
       audio: pv['preview-hq-mp3'] || pv['preview-hq-ogg'] || '', page: x.url || ('https://freesound.org/s/' + x.id + '/'),
-      rating: Number(x.avg_rating) || 0, ratings: Number(x.num_ratings) || 0 };
+      license: licenseKind(x.license), rating: Number(x.avg_rating) || 0, ratings: Number(x.num_ratings) || 0 };
   }
-  async function fetchSounds(token, soundId, env) {
+  async function fetchSounds(token, soundId, env, page) {
     if (!token) throw Object.assign(new Error('还没填 Freesound 的 Key'), { code: 'NO_KEY' });
-    let r = await env.fetch(buildSoundUrl(token, soundId, '/search/', env.fsApiBase));
-    if (r.status === 404) r = await env.fetch(buildSoundUrl(token, soundId, '/search/text/', env.fsApiBase));
+    page = page || 1;
+    let r = await env.fetch(buildSoundUrl(token, soundId, '/search/', env.fsApiBase, page));
+    if (r.status === 404 && page > 1) return { list: [], more: false };
+    if (r.status === 404) r = await env.fetch(buildSoundUrl(token, soundId, '/search/text/', env.fsApiBase, page));
     if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Freesound 说这个 Key 不对'), { code: 'BAD_KEY' });
+    if (r.status === 404) return { list: [], more: false };
     if (!r.ok) throw new Error('Freesound 返回 HTTP ' + r.status);
     const body = await r.json();
-    const list = (Array.isArray(body.results) ? body.results : []).map(slimSound).filter(x => x.audio);
-    // 评分人数少的往后放，免得一两个人打高分的冷门录音排最前
-    return list.sort((a, b) => (b.ratings >= 3) - (a.ratings >= 3) || b.rating - a.rating);
+    const raw = Array.isArray(body.results) ? body.results : [];
+    const list = raw.map(slimSound).filter(x => x.audio && x.license);
+    return { list, more: !!body.next && raw.length > 0 };
   }
   function SoundPrefs(storage) {
     const NAME = 'jingting.sounds.v1';
@@ -173,6 +185,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { SOUNDS, buildSoundUrl, slimSound, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);
