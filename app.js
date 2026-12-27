@@ -57,7 +57,9 @@ async function loadTracks(reset) {
   if (state.nextOffset == null) return;
   state.loading = true;
   try {
-    const r = await JT.fetchTracks(store.getKey(), { offset: state.nextOffset, search: state.search, cat: state.cat, instrumental: $('#instrumental').checked }, env, store.summary().skippedIds);
+    const r = (!state.search && state.cat === 'classics')
+      ? await JT.fetchClassics(env, store.summary().skippedIds)
+      : await JT.fetchTracks(store.getKey(), { offset: state.nextOffset, search: state.search, cat: state.cat, instrumental: $('#instrumental').checked }, env, store.summary().skippedIds);
     const seen = new Set(state.browse.map(t => t.id));
     state.browse.push(...r.tracks.filter(t => !seen.has(t.id)));
     state.nextOffset = r.nextOffset;

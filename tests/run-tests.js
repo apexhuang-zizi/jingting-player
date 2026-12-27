@@ -10,7 +10,7 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
 (async () => {
   const u = new URL(JT.buildUrl('KEY1', { cat: 'chinese', instrumental: true, offset: 30 }));
   assert.equal(u.searchParams.get('client_id'), 'KEY1'); assert.equal(u.searchParams.get('audioformat'), 'mp32');
-  assert.equal(u.searchParams.get('fuzzytags'), 'chinese+guzheng+erhu+asian'); assert.equal(u.searchParams.get('search'), 'chinese');
+  assert.match(u.searchParams.get('fuzzytags'), /^chinese+/); assert.equal(u.searchParams.get('search'), null);
   assert.equal(u.searchParams.get('vocalinstrumental'), 'instrumental'); assert.equal(u.searchParams.get('offset'), '30');
   const s = new URL(JT.buildUrl('K', { search: 'guzheng' })); assert.equal(s.searchParams.get('fuzzytags'), null);
 
@@ -30,6 +30,29 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
   assert.throws(() => st.add('hack', t));
   assert.ok(!st.exportText().includes('abc123'), '导出记录里没有 Key');
   st.clearKey(); assert.equal(st.getKey(), '');
+  // 中国风 / 华语歌声 / 钢琴名曲
+  let cu = new URL(JT.buildUrl('K', { cat: 'chinese', instrumental: true }));
+  assert.match(cu.searchParams.get('fuzzytags'), /suona/); assert.match(cu.searchParams.get('fuzzytags'), /dizi/); assert.match(cu.searchParams.get('fuzzytags'), /harmonica/);
+  assert.equal(cu.searchParams.get('search'), null, '中国风不再叠搜索词');
+  cu = new URL(JT.buildUrl('K', { cat: 'cvocal', instrumental: true }));
+  assert.equal(cu.searchParams.get('lang'), 'zh'); assert.equal(cu.searchParams.get('vocalinstrumental'), 'vocal', '华语歌声不受“只要纯音乐”影响'); assert.equal(cu.searchParams.get('fuzzytags'), null);
+  const seenUrls = []; let n = 0;
+  const fbEnv = { fetch: async u => { seenUrls.push(u); n++; return { ok: true, json: async () => ({ headers: { status: 'success' }, results: n === 1 ? [] : [mk('77', ['pop'])] }) }; } };
+  r = await JT.fetchTracks('K', { cat: 'cvocal' }, fbEnv, []);
+  assert.deepEqual(r.tracks.map(t => t.id), ['77']); assert.equal(new URL(seenUrls[1]).searchParams.get('search'), 'chinese mandarin', '没结果时退回搜索');
+  const ia = JT.iaTracks({ id: 'musopen-chopin', artist: 'Musopen', album: '肖邦全集', license: 'CC0' }, { files: [
+    { name: 'Nocturne Op. 9 no. 2 in E flat major.mp3', format: 'VBR MP3', length: '04:36' }, { name: 'x.ogg', format: 'Ogg Vorbis' }, { name: 'Ballade no. 1 - Op. 23.mp3', format: 'VBR MP3', length: '613.2', title: 'Ballade No. 1' }] });
+  assert.equal(ia.length, 2); assert.equal(ia[0].name, 'Nocturne Op. 9 no. 2 in E flat major'); assert.equal(ia[0].duration, 276);
+  assert.equal(ia[0].audio, 'https://archive.org/download/musopen-chopin/Nocturne%20Op.%209%20no.%202%20in%20E%20flat%20major.mp3'); assert.equal(ia[1].name, 'Ballade No. 1');
+  const wc = JT.commonsTracks({ query: { pages: {
+    1: { pageid: 1, title: 'File:Beethoven - Moonlight sonata - i.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://upload.wikimedia.org/a.ogg', duration: 360, extmetadata: { Artist: { value: 'Musopen' }, LicenseShortName: { value: 'Public domain' } } }] },
+    2: { pageid: 2, title: 'File:Other.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://u/b.ogg', extmetadata: { Artist: { value: 'Someone 1920' }, LicenseShortName: { value: 'Public domain' } } }] },
+    3: { pageid: 3, title: 'File:NC.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://u/c.ogg', extmetadata: { Artist: { value: 'Musopen' }, LicenseShortName: { value: 'CC BY-NC 4.0' } } }] },
+    4: { pageid: 4, title: 'File:Pic.jpg', imageinfo: [{ mime: 'image/jpeg', url: 'https://u/d.jpg', extmetadata: { Artist: { value: 'Musopen' } } }] } } } });
+  assert.deepEqual(wc.map(t => t.name), ['Beethoven - Moonlight sonata - i'], '只要 Musopen 的、可自由用的音频');
+  const clEnv = { fetch: async u => /archive\.org/.test(u) ? { ok: false, status: 500 } : { ok: true, json: async () => ({ query: { pages: { 1: { pageid: 9, title: 'File:M.ogg', imageinfo: [{ mime: 'audio/ogg', url: 'https://u/m.ogg', extmetadata: { Credit: { value: 'Recorded by Musopen' }, LicenseShortName: { value: 'CC0' } } }] } } } }) } };
+  r = await JT.fetchClassics(clEnv, []); assert.deepEqual(r.tracks.map(t => t.id), ['wc:9'], '一边失败另一边照样出歌，重复的去掉'); assert.equal(r.nextOffset, null);
+  await assert.rejects(JT.fetchClassics({ fetch: async () => { throw new Error('offline'); } }, []), /连不上/);
   // 自然音效
   const fu = new URL(JT.buildSoundUrl('FSKEY', 'birds', null, null, 2));
   assert.equal(fu.origin + fu.pathname, 'https://freesound.org/apiv2/search/'); assert.equal(fu.searchParams.get('token'), 'FSKEY');

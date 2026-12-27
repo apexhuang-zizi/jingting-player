@@ -10,7 +10,12 @@
     { id: 'piano',     label: '钢琴',   fuzzytags: 'piano' },
     { id: 'light',     label: '轻音乐', fuzzytags: 'relaxation+easylistening+newage+calm' },
     { id: 'classical', label: '古典',   fuzzytags: 'classical+orchestral' },
-    { id: 'chinese',   label: '中国风', fuzzytags: 'chinese+guzheng+erhu+asian', search: 'chinese' },
+    // 命中任意一个标签就算（fuzzytags 是“或”），不再叠搜索词
+    { id: 'chinese',   label: '中国风', fuzzytags: 'chinese+china+asian+oriental+guzheng+erhu+pipa+dizi+suona+harmonica' },
+    // 中文歌词、带人声；结果太少时退回搜索 chinese / mandarin
+    { id: 'cvocal',    label: '华语歌声', lang: 'zh', vocal: true, fallbackSearch: 'chinese mandarin' },
+    // 钢琴名曲不走 Jamendo，见下面 fetchClassics
+    { id: 'classics',  label: '钢琴名曲', classics: true },
     { id: 'guitar',    label: '吉他',   fuzzytags: 'acousticguitar+guitar' },
     { id: 'ambient',   label: '氛围',   fuzzytags: 'ambient+meditation' },
   ];
@@ -28,8 +33,10 @@
     const search = String(q.search || '').trim().slice(0, 100);
     const cat = CATEGORIES.find(c => c.id === q.cat) || CATEGORIES[0];
     if (search) p.set('search', search);
+    else if (cat.lang) { p.set('lang', cat.lang); if (q.fallback) p.set('search', cat.fallbackSearch); }
     else { p.set('fuzzytags', cat.fuzzytags); if (cat.search) p.set('search', cat.search); }
-    if (q.instrumental) p.set('vocalinstrumental', 'instrumental');
+    if (!search && cat.vocal) p.set('vocalinstrumental', 'vocal');
+    else if (q.instrumental) p.set('vocalinstrumental', 'instrumental');
     return (apiBase || API) + '/tracks/?' + p.toString();
   }
 
@@ -81,9 +88,70 @@
       throw Object.assign(new Error('Jamendo 报错：' + msg), { code: /client/i.test(msg) ? 'BAD_KEY' : 'UPSTREAM' });
     }
     const raw = Array.isArray(body.results) ? body.results : [];
+    const cat = CATEGORIES.find(c => c.id === q.cat);
+    if (!raw.length && !q.search && !q.fallback && !(q.offset | 0) && cat && cat.fallbackSearch) {
+      return fetchTracks(clientId, Object.assign({}, q, { fallback: true }), env, skippedIds);
+    }
     const skipped = new Set(skippedIds || []);
     const tracks = raw.map(slimTrack).filter(t => t.audio && !hasBlockedTag(t) && !skipped.has(t.id));
     return { tracks, nextOffset: raw.length < LIMIT ? null : (q.offset | 0) + LIMIT };
+  }
+
+
+  // ---------- 钢琴名曲：只用几批干净的近年公开录音 ----------
+  // archive.org 上的合集（CC0）：Musopen 肖邦全集、石坂公美子的开放版哥德堡变奏曲
+  const IA_ITEMS = [
+    { id: 'musopen-chopin', artist: 'Musopen', album: '肖邦全集', license: 'CC0' },
+    { id: 'OpenGoldbergVariations', artist: 'Kimiko Ishizaka', album: '巴赫 哥德堡变奏曲（开放版）', license: 'CC0' },
+  ];
+  // Wikimedia Commons 上 Musopen 自己的录音（只要作者或来源里写着 Musopen 的）
+  const COMMONS_QUERIES = ['Musopen Beethoven sonata', 'Musopen Beethoven', 'Musopen Mozart piano', 'Musopen Schubert', 'Musopen Liszt', 'Musopen Debussy', 'Musopen Schumann'];
+  const parseLen = v => { if (v == null) return 0; const s = String(v); if (s.includes(':')) return s.split(':').reduce((a, b) => a * 60 + Number(b), 0); return Number(s) || 0; };
+  const classicTags = { genres: ['classical'], instruments: ['piano'], vartags: [] };
+  function cleanTitle(name) {
+    return String(name).replace(/\.mp3$/i, '').replace(/^.*?(Goldberg Variations, BWV 988 \(Piano\) - |GoldbergVariationsBwv988piano-)/, '').replace(/^\d+\s*/, '').trim();
+  }
+  function iaTracks(item, meta) {
+    const files = (meta && Array.isArray(meta.files)) ? meta.files : [];
+    return files.filter(f => f.format === 'VBR MP3' && f.name).map(f => ({
+      id: 'ia:' + item.id + ':' + f.name, name: f.title || cleanTitle(f.name), artist: item.artist, album: item.album,
+      duration: parseLen(f.length), image: '', audio: 'https://archive.org/download/' + item.id + '/' + encodeURIComponent(f.name).replace(/%2F/g, '/'),
+      page: 'https://archive.org/details/' + item.id, license: item.license, downloadAllowed: true, tags: classicTags, vocal: 'instrumental', speed: '',
+    }));
+  }
+  function commonsTracks(body) {
+    const pages = body && body.query && body.query.pages ? Object.values(body.query.pages) : [];
+    const out = [];
+    for (const pg of pages) {
+      const ii = (pg.imageinfo || [])[0]; if (!ii || !/^audio\//.test(ii.mime || '')) continue;
+      const em = ii.extmetadata || {};
+      const who = [em.Artist, em.Credit, em.ImageDescription].map(x => (x && x.value) || '').join(' ');
+      if (!/musopen/i.test(who)) continue;   // 只要 Musopen 的录音
+      const lic = ((em.LicenseShortName && em.LicenseShortName.value) || '').trim();
+      if (!/public domain|cc0|cc[ -]by(?![ -]?(nc|nd))/i.test(lic)) continue;
+      const title = String(pg.title || '').replace(/^File:/, '').replace(/\.(ogg|oga|flac|mp3|wav|opus)$/i, '');
+      out.push({ id: 'wc:' + pg.pageid, name: title, artist: 'Musopen', album: 'Wikimedia Commons', duration: Number(ii.duration) || 0, image: '',
+        audio: ii.url, page: ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(pg.title)), license: lic,
+        downloadAllowed: true, tags: classicTags, vocal: 'instrumental', speed: '' });
+    }
+    return out;
+  }
+  async function fetchClassics(env, skippedIds) {
+    const get = async u => { const r = await env.fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+    const commonsUrl = q => 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({
+      action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrsearch: q + ' filemime:audio', gsrlimit: '30',
+      prop: 'imageinfo', iiprop: 'url|mime|extmetadata|size', iiextmetadatafilter: 'Artist|Credit|ImageDescription|LicenseShortName' }).toString();
+    const jobs = [
+      ...COMMONS_QUERIES.map(q => get(commonsUrl(q)).then(commonsTracks)),
+      ...IA_ITEMS.map(it => get('https://archive.org/metadata/' + it.id).then(m => iaTracks(it, m))),
+    ];
+    const results = await Promise.allSettled(jobs);
+    const seen = new Set(), skipped = new Set(skippedIds || []), tracks = [];
+    for (const r of results) if (r.status === 'fulfilled') for (const t of r.value) {
+      if (seen.has(t.id) || skipped.has(t.id) || !t.audio) continue; seen.add(t.id); tracks.push(t);
+    }
+    if (!tracks.length && results.every(r => r.status === 'rejected')) throw new Error('连不上 archive.org 和 Wikimedia');
+    return { tracks, nextOffset: null };
   }
 
   // ---------- 本机记录 ----------
@@ -224,6 +292,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);
