@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<title>静听</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="head"><h1>静听</h1><button id="btnSettings" class="link">设置</button></div>
+  <nav class="tabs">
+    <button data-view="browse" class="on">发现</button>
+    <button data-view="liked">我喜欢的 <span id="likeCount"></span></button>
+    <button data-view="nature">自然音效</button>
+  </nav>
+</header>
+
+<div id="notice" class="notice" hidden></div>
+
+<section id="keySetup" class="setup" hidden>
+  <h2>先填一下 Jamendo 的 Key</h2>
+  <p>Key 只存在这台设备的浏览器里，不会传到别处（除了用来向 Jamendo 要歌）。手机和电脑要各填一次。</p>
+  <ol>
+    <li>打开 <a href="https://devportal.jamendo.com" target="_blank" rel="noopener">devportal.jamendo.com</a>，注册并登录。</li>
+    <li>新建一个应用（用途写个人非商用），复制它的 Client ID。</li>
+    <li>贴到下面，点保存。</li>
+  </ol>
+  <form id="keyForm" class="keyform">
+    <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="贴上 Client ID">
+    <button type="submit">保存</button>
+  </form>
+  <p id="keyMsg" class="err"></p>
+</section>
+
+<section id="settings" class="setup" hidden>
+  <h2>设置</h2>
+  <p>这台设备已经存了 Key。</p>
+  <button id="btnChangeKey" class="more">换一个 Key</button>
+  <button id="btnChangeFsKey" class="more">换一个 Freesound Key</button>
+  <button id="btnCopyLog" class="more">复制我的喜欢和跳过记录</button>
+  <p id="settingsMsg" class="ok"></p>
+  <button id="btnCloseSettings" class="more">返回</button>
+</section>
+
+<section id="browse" class="view">
+  <form id="searchForm" class="search">
+    <input id="searchInput" type="search" placeholder="搜歌名、音乐人或风格（英文更准）" enterkeyhint="search">
+    <button type="submit">搜</button>
+  </form>
+  <div id="chips" class="chips"></div>
+  <label class="toggle"><input type="checkbox" id="instrumental" checked> 只要纯音乐</label>
+  <ul id="trackList" class="tracks"></ul>
+  <button id="more" class="more" hidden>再来一些</button>
+</section>
+
+<section id="liked" class="view" hidden>
+  <ul id="likedList" class="tracks"></ul>
+  <p id="likedEmpty" class="empty">还没有喜欢的歌。听歌时点 ♥ 就会存到这里。</p>
+</section>
+
+<section id="nature" class="view" hidden>
+  <div id="fsSetup" hidden>
+    <h2>先填一下 Freesound 的 Key</h2>
+    <p>自然音效来自 Freesound 的真实录音，只用 CC0 授权的。Key 只存在这台设备的浏览器里。</p>
+    <ol>
+      <li>在 <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> 注册并登录。</li>
+      <li>打开 <a href="https://freesound.org/apiv2/apply" target="_blank" rel="noopener">freesound.org/apiv2/apply</a>，新建一个凭证（用途写个人非商用）。</li>
+      <li>复制它的 Client secret/Api key，贴到下面，点保存。</li>
+    </ol>
+    <form id="fsKeyForm" class="keyform">
+      <input id="fsKeyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="贴上 Freesound 的 Key">
+      <button type="submit">保存</button>
+    </form>
+    <p id="fsKeyMsg" class="err"></p>
+  </div>
+  <div id="soundPanel" hidden>
+    <div class="timer"><span>定时关闭</span>
+      <button data-min="0" class="on">不关</button><button data-min="15">15 分钟</button><button data-min="30">30 分钟</button><button data-min="60">60 分钟</button>
+      <span id="timerLeft"></span>
+    </div>
+    <ul id="soundList" class="sounds"></ul>
+    <button id="stopAll" class="more">全部停止</button>
+    <p class="hint">可以同时开几种，叠在一起听。定时关闭会让音乐和音效一起慢慢变小再停。</p>
+  </div>
+</section>
+
+<footer class="credit">音乐来自 <a href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>，版权归各位音乐人，按各自的知识共享协议使用。自然音效来自 <a href="https://freesound.org" target="_blank" rel="noopener">Freesound</a>，CC0 授权。</footer>
+
+<div class="player" id="player" hidden>
+  <div class="bar"><div id="progress"></div></div>
+  <div class="row">
+    <img id="pImg" alt="">
+    <div class="meta">
+      <div id="pName" class="name"></div>
+      <a id="pArtist" class="artist" target="_blank" rel="noopener"></a>
+    </div>
+    <button id="btnLike" class="icon" aria-label="喜欢">♡</button>
+    <button id="btnPlay" class="icon big" aria-label="播放">▶</button>
+    <button id="btnSkip" class="icon" aria-label="跳过，不喜欢">⏭</button>
+  </div>
+  <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script src="lib.js"></script>
+<script src="app.js"></script>
+<script src="nature.js"></script>
+</body>
+</html>

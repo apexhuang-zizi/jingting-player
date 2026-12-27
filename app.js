@@ -1,0 +1,202 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const audio = $('#audio');
+
+const state = {
+  cat: 'piano', search: '', nextOffset: 0, loading: false,
+  browse: [],          // 发现页的歌
+  queue: [], index: -1, // 正在播放的队列
+  likedIds: new Set(), liked: [],
+};
+
+// ---------- 小工具 ----------
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function notice(msg) { const n = $('#notice'); n.textContent = msg || ''; n.hidden = !msg; }
+let store;
+try { store = JT.Store(window.localStorage); } catch (e) { store = null; }
+const env = { fetch: (u) => fetch(u), document };
+function send(action, track, extra = {}) {
+  try { store.add(action, track, extra.listenedSec); } catch (e) { notice('没记上：这个浏览器不让存数据。'); }
+}
+const current = () => state.queue[state.index];
+
+// ---------- 列表 ----------
+function trackItem(t, onTap) {
+  const li = document.createElement('li');
+  li.dataset.id = t.id;
+  if (current() && current().id === t.id) li.classList.add('playing');
+  const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; if (t.image) img.src = t.image;
+  const main = document.createElement('div'); main.className = 't-main';
+  const n = document.createElement('div'); n.className = 't-name'; n.textContent = t.name;
+  const sub = document.createElement('div'); sub.className = 't-sub';
+  sub.textContent = [t.artist, ...(t.tags.instruments || []).slice(0, 2), ...(t.tags.genres || []).slice(0, 2)].filter(Boolean).join(' · ');
+  main.append(n, sub);
+  const heart = document.createElement('span'); heart.className = 't-heart'; heart.textContent = state.likedIds.has(t.id) ? '♥' : '';
+  const d = document.createElement('span'); d.className = 't-dur'; d.textContent = fmt(t.duration);
+  li.append(img, main, heart, d);
+  li.addEventListener('click', onTap);
+  return li;
+}
+function renderBrowse() {
+  const ul = $('#trackList'); ul.innerHTML = '';
+  state.browse.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.browse, i))));
+  if (!state.browse.length && !state.loading) ul.innerHTML = '<li class="status">这里暂时没有歌，换个分类或搜索词试试。</li>';
+  $('#more').hidden = state.nextOffset == null || !state.browse.length;
+}
+function renderLiked() {
+  const ul = $('#likedList'); ul.innerHTML = '';
+  state.liked.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.liked, i))));
+  $('#likedEmpty').hidden = state.liked.length > 0;
+  $('#likeCount').textContent = state.liked.length ? '(' + state.liked.length + ')' : '';
+}
+
+async function loadTracks(reset) {
+  if (state.loading) return;
+  if (reset) { state.browse = []; state.nextOffset = 0; $('#trackList').innerHTML = '<li class="status">正在找歌…</li>'; }
+  if (state.nextOffset == null) return;
+  state.loading = true;
+  try {
+    const r = await JT.fetchTracks(store.getKey(), { offset: state.nextOffset, search: state.search, cat: state.cat, instrumental: $('#instrumental').checked }, env, store.summary().skippedIds);
+    const seen = new Set(state.browse.map(t => t.id));
+    state.browse.push(...r.tracks.filter(t => !seen.has(t.id)));
+    state.nextOffset = r.nextOffset;
+    notice('');
+  } catch (e) {
+    if (e.code === 'NO_KEY' || e.code === 'BAD_KEY') { showView('keySetup'); $('#keyMsg').textContent = e.code === 'BAD_KEY' ? 'Jamendo 说这个 Key 不对，请再检查一下。' : ''; }
+    else notice('拉歌失败：' + e.message);
+    state.nextOffset = null;
+  } finally { state.loading = false; renderBrowse(); }
+}
+function loadLiked() {
+  try { const r = store.summary(); state.liked = r.liked; state.likedIds = new Set(r.liked.map(t => t.id)); }
+  catch (e) { notice('读不到喜欢列表。'); }
+  renderLiked();
+}
+
+// ---------- 播放 ----------
+function playQueue(list, i) { state.queue = list.slice(); state.index = i; start(); }
+function start() {
+  const t = current(); if (!t) return;
+  audio.src = t.audio;
+  audio.play().catch(() => {});
+  $('#player').hidden = false;
+  $('#pImg').src = t.image || '';
+  $('#pName').textContent = t.name;
+  $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
+  $('#pArtist').href = t.page;
+  updateLikeBtn();
+  document.querySelectorAll('.tracks li').forEach(li => li.classList.toggle('playing', li.dataset.id === t.id));
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: t.artist, album: t.album, artwork: t.image ? [{ src: t.image, sizes: '300x300', type: 'image/jpeg' }] : [] });
+  }
+}
+async function next() {
+  if (state.index + 1 >= state.queue.length) {
+    // 发现页放完了，自动多拉一些接着放
+    const fromBrowse = state.queue.length && state.browse.some(b => b.id === state.queue[0].id);
+    if (fromBrowse && state.nextOffset != null) {
+      await loadTracks(false);
+      const have = new Set(state.queue.map(t => t.id));
+      state.queue.push(...state.browse.filter(t => !have.has(t.id)));
+    }
+  }
+  if (state.index + 1 < state.queue.length) { state.index++; start(); }
+  else { audio.pause(); updatePlayBtn(); }
+}
+function prev() { if (audio.currentTime > 5 || state.index <= 0) audio.currentTime = 0; else { state.index--; start(); } }
+
+function updatePlayBtn() { $('#btnPlay').textContent = audio.paused ? '▶' : '❚❚'; }
+function updateLikeBtn() {
+  const t = current(); const on = !!t && state.likedIds.has(t.id);
+  $('#btnLike').textContent = on ? '♥' : '♡'; $('#btnLike').classList.toggle('on', on);
+}
+
+$('#btnPlay').onclick = () => { if (!current()) return; audio.paused ? audio.play() : audio.pause(); };
+$('#btnLike').onclick = async () => {
+  const t = current(); if (!t) return;
+  const liking = !state.likedIds.has(t.id);
+  if (liking) { state.likedIds.add(t.id); state.liked.unshift(t); }
+  else { state.likedIds.delete(t.id); state.liked = state.liked.filter(x => x.id !== t.id); }
+  updateLikeBtn(); renderLiked(); renderBrowse();
+  send(liking ? 'like' : 'unlike', t, { listenedSec: audio.currentTime });
+};
+$('#btnSkip').onclick = async () => {
+  const t = current(); if (!t) return;
+  send('skip', t, { listenedSec: audio.currentTime });
+  if (state.likedIds.has(t.id)) { state.likedIds.delete(t.id); state.liked = state.liked.filter(x => x.id !== t.id); renderLiked(); }
+  state.browse = state.browse.filter(x => x.id !== t.id);
+  state.queue.splice(state.index, 1); state.index--;
+  renderBrowse();
+  next();
+};
+audio.addEventListener('play', updatePlayBtn);
+audio.addEventListener('pause', updatePlayBtn);
+audio.addEventListener('timeupdate', () => {
+  const d = audio.duration || (current() && current().duration) || 0;
+  $('#progress').style.width = d ? (audio.currentTime / d * 100) + '%' : '0';
+  $('#tCur').textContent = fmt(audio.currentTime); $('#tDur').textContent = fmt(d);
+});
+audio.addEventListener('ended', () => { const t = current(); if (t) send('complete', t, { listenedSec: audio.duration }); next(); });
+audio.addEventListener('error', () => { if (current()) { notice('这首放不出来，换下一首。'); setTimeout(() => notice(''), 3000); next(); } });
+$('.bar').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
+});
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', () => audio.play());
+  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+  navigator.mediaSession.setActionHandler('nexttrack', () => next());       // 锁屏上的“下一首”不算不喜欢
+  navigator.mediaSession.setActionHandler('previoustrack', () => prev());
+}
+
+// ---------- 页面 ----------
+function showView(id) {
+  document.querySelectorAll('.view, .setup').forEach(v => v.hidden = v.id !== id);
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.view === id));
+  $('.tabs').hidden = id === 'keySetup' || id === 'settings';
+  if (id === 'liked') renderLiked();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
+$('#searchForm').onsubmit = e => {
+  e.preventDefault(); state.search = $('#searchInput').value.trim();
+  document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', !state.search && x.dataset.cat === state.cat));
+  loadTracks(true);
+};
+$('#instrumental').onchange = () => loadTracks(true);
+$('#more').onclick = () => loadTracks(false);
+
+$('#keyForm').onsubmit = e => {
+  e.preventDefault();
+  const k = $('#keyInput').value.trim();
+  if (!/^[A-Za-z0-9]{6,64}$/.test(k)) { $('#keyMsg').textContent = '看起来不像 Client ID，它通常是一串字母和数字。'; return; }
+  try { store.setKey(k); } catch (e2) { $('#keyMsg').textContent = '这个浏览器不让存数据，换个浏览器试试。'; return; }
+  $('#keyInput').value = ''; $('#keyMsg').textContent = '';
+  showView('browse'); loadTracks(true);
+};
+$('#btnSettings').onclick = () => { if (store && store.getKey()) { $('#settingsMsg').textContent = ''; showView('settings'); } else showView('keySetup'); };
+$('#btnCloseSettings').onclick = () => showView('browse');
+$('#btnChangeKey').onclick = () => { store.clearKey(); $('#keyMsg').textContent = ''; showView('keySetup'); };
+$('#btnCopyLog').onclick = async () => {
+  try { await navigator.clipboard.writeText(store.exportText()); $('#settingsMsg').textContent = '已复制。'; }
+  catch (e) { $('#settingsMsg').textContent = '复制不了，这个浏览器不允许。'; }
+};
+
+(function init() {
+  const chips = $('#chips');
+  for (const c of JT.CATEGORIES) {
+    const b = document.createElement('button'); b.textContent = c.label; b.dataset.cat = c.id;
+    if (c.id === state.cat) b.classList.add('on');
+    b.onclick = () => {
+      state.cat = c.id; state.search = ''; $('#searchInput').value = '';
+      chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      loadTracks(true);
+    };
+    chips.append(b);
+  }
+  if (!store) { notice('这个浏览器不让网页存数据，Key 和喜欢的记录存不下来。换个浏览器试试。'); return; }
+  loadLiked();
+  if (!store.getKey()) { showView('keySetup'); return; }
+  showView('browse'); loadTracks(true);
+})();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
