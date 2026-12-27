@@ -242,8 +242,9 @@
   function card(label, withClipTools) {
     const li = document.createElement('li');
     li.innerHTML = '<div class="s-top"><button class="s-play" aria-label="播放">▶</button><span class="s-label"></span>' +
-      (withClipTools ? '<button class="s-heart" aria-label="收藏这段">♡</button><button class="s-next">换一段</button>' : '') +
-      '</div><input class="s-vol" type="range" min="0" max="1" step="0.01" aria-label="音量"><div class="s-credit"></div>';
+      '<input class="s-vol" type="range" min="0" max="1" step="0.01" aria-label="音量">' +
+      (withClipTools ? '<button class="s-heart" aria-label="收藏这段">♡</button><button class="s-next" aria-label="换一段" title="换一段">↻</button>' : '') +
+      '</div><div class="s-credit"></div>';
     li.querySelector('.s-label').textContent = label;
     return li;
   }
