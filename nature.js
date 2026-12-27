@@ -315,5 +315,11 @@
   const tab = document.querySelector('.tabs button[data-view="nature"]');
   if (tab) tab.addEventListener('click', refresh);
 
-  build(); refresh(); renderFavs();
+  try { build(); }
+  catch (e) {
+    const box = $('#soundGroups');
+    if (box) box.innerHTML = '<p class="err">音效列表没加载好，可能是旧文件还在缓存里。请把网页完全关掉再打开。</p>';
+    console.error(e);
+  }
+  refresh(); renderFavs();
 })();

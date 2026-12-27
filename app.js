@@ -215,4 +215,4 @@ $('#btnCopyLog').onclick = async () => {
   showView('browse'); loadTracks(true);
 })();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
