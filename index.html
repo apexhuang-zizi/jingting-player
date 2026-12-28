@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>try{var t=localStorage.getItem("jingting.theme");document.documentElement.dataset.theme=/^(night|mist|ink|forest)$/.test(t)?t:"night";var c={night:"#141b33",mist:"#f7f3ec",ink:"#efe8d8",forest:"#14301f"}[document.documentElement.dataset.theme];document.querySelector('meta[name="theme-color"]').content=c}catch(e){document.documentElement.dataset.theme="night"}</script>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header class="top">
@@ -70,6 +70,12 @@
   <h3 class="s-group">歌曲</h3>
   <ul id="likedList" class="tracks"></ul>
   <p id="likedEmpty" class="empty">还没有喜欢的歌。听歌时点 <span data-ico="heart" data-size="16"></span> 就会存到这里。</p>
+  <h3 class="s-group">已下载</h3>
+  <ul id="dlList" class="tracks"></ul>
+  <p id="dlEmpty" class="empty small">还没有下载记录。从现在起在这台设备上点下载的歌会记在这里，点一下在线播放。</p>
+  <label class="more filepick" data-ico="folder" data-size="18">播放手机里的文件<input id="filePick" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></label>
+  <ul id="localList" class="tracks"></ul>
+  <p id="localHint" class="hint">从手机的“下载”文件夹里选歌，断网也能在这里放。重新打开网页后要再选一次。</p>
   <h3 class="s-group">音效</h3>
   <ul id="soundFavList" class="tracks"></ul>
   <p id="soundFavEmpty" class="empty">还没有收藏的音效。在“自然音效”里点 <span data-ico="heart" data-size="16"></span> 就会存到这里。</p>
@@ -121,9 +127,9 @@
 </div>
 <audio id="audio" preload="auto"></audio>
 <div id="tip" class="tip" hidden role="status"><div id="tipEn"></div><div id="tipZh"></div></div>
-<script src="icons.js?v=14"></script>
-<script src="lib.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="nature.js?v=14"></script>
+<script src="icons.js?v=15"></script>
+<script src="lib.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="nature.js?v=15"></script>
 </body>
 </html>

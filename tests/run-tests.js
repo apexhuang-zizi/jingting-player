@@ -138,5 +138,13 @@ const okEnv = body => ({ fetch: async u => { lastUrl = u; return { ok: true, jso
     assert.equal(tag(0), 'RIFF'); assert.equal(tag(8), 'WAVE'); assert.equal(w.getUint32(24, true), 32000);
     assert.equal(w.getUint32(40, true), 8); assert.equal(w.byteLength, 52);
     assert.equal(w.getInt16(46, true), 32767); assert.equal(w.getInt16(48, true), -32768); }
+  // 下载记录
+  { const mem = {}; const st = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); } };
+    const d = JT.DownloadLog(st);
+    assert.equal(d.list().length, 0); assert.equal(d.has('1'), false);
+    d.add({ id: '1', name: 'A' }, 'A.mp3', 100); d.add({ id: '2', name: 'B' }, 'B.mp3', 200); d.add({ id: '1', name: 'A' }, 'A.mp3', 300);
+    assert.deepEqual(d.list().map(x => x.track.id), ['1', '2']); assert.equal(d.list()[0].at, 300); assert.ok(d.has('2'));
+    d.remove('2'); assert.deepEqual(d.list().map(x => x.track.id), ['1']);
+    mem['jingting.downloads.v1'] = 'oops'; assert.deepEqual(d.list(), []); }
   console.log('全部通过 ✔');
 })().catch(e => { console.error('失败：', e.message); process.exit(1); });

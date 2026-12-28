@@ -15,7 +15,11 @@ function notice(msg) { const n = $('#notice'); n.textContent = msg || ''; n.hidd
 let store;
 try { store = JT.Store(window.localStorage); } catch (e) { store = null; }
 const env = { fetch: (u) => fetch(u), document };
+let downloads = null;
+try { downloads = JT.DownloadLog(window.localStorage); } catch (e) { downloads = null; }
+const isDownloaded = t => !!(downloads && t && !t.local && downloads.has(t.id));
 function send(action, track, extra = {}) {
+  if (track && track.local) return;   // 手机里的文件不算进喜好
   try { store.add(action, track, extra.listenedSec); } catch (e) { notice('没记上：这个浏览器不让存数据。'); }
 }
 const current = () => state.queue[state.index];
@@ -66,7 +70,9 @@ function trackItem(t, onTap) {
   main.append(n, sub);
   const heart = document.createElement('span'); heart.className = 't-heart'; heart.innerHTML = state.likedIds.has(t.id) ? I.heartFilled(16) : '';
   const d = document.createElement('span'); d.className = 't-dur'; d.textContent = fmt(t.duration);
-  li.append(img, main, heart, d);
+  li.append(img, main, heart);
+  if (isDownloaded(t)) { const k = document.createElement('span'); k.className = 't-dl'; k.title = '下载过'; k.innerHTML = I.svg('downloaded', 16); li.append(k); }
+  li.append(d);
   li.addEventListener('click', onTap);
   return li;
 }
@@ -81,7 +87,7 @@ function renderLiked() {
   state.liked.forEach((t, i) => {
     const li = trackItem(t, () => playQueue(state.liked, i));
     if (canDownload(t)) {
-      const b = document.createElement('button'); b.className = 'icon dl'; b.innerHTML = I.svg('download', 22); b.setAttribute('aria-label', '下载到手机');
+      const b = document.createElement('button'); b.className = 'icon dl'; b.innerHTML = I.svg('download', 22); b.setAttribute('aria-label', isDownloaded(t) ? '再下载一次' : '下载到手机');
       b.onclick = e => { e.stopPropagation(); downloadTrack(t); };
       li.append(b);
     }
@@ -89,6 +95,7 @@ function renderLiked() {
   });
   $('#likedEmpty').hidden = state.liked.length > 0;
   $('#likeCount').textContent = state.liked.length ? '(' + state.liked.length + ')' : '';
+  renderDownloads(); renderLocal();
   if (window.JTNature) window.JTNature.renderFavs();
 }
 
@@ -131,10 +138,11 @@ function start() {
   if (t.image) { $('#pImg').src = t.image; $('#pImg').hidden = false; $('#pCover').hidden = true; }
   else { $('#pImg').removeAttribute('src'); $('#pImg').hidden = true; $('#pCover').hidden = false; }
   setPlayerTitle(t.name);
-  $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看';
-  $('#pArtist').href = t.page;
+  if (t.local) { $('#pArtist').textContent = '手机里的文件'; $('#pArtist').removeAttribute('href'); }
+  else { $('#pArtist').textContent = t.artist + ' · 在 Jamendo 上查看'; $('#pArtist').href = t.page; }
+  $('#btnLike').hidden = !!t.local;
   updateLikeBtn();
-  $('#btnDl').hidden = !canDownload(t);
+  updateDlBtn();
   document.querySelectorAll('.tracks li').forEach(li => li.classList.toggle('playing', li.dataset.id === t.id));
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: t.artist, album: t.album, artwork: t.image ? [{ src: t.image, sizes: '300x300', type: 'image/jpeg' }] : [] });
@@ -204,12 +212,52 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('previoustrack', () => prev());
 }
 
+function updateDlBtn() {
+  const t = current(), b = $('#btnDl'); b.hidden = !canDownload(t); if (b.hidden) return;
+  const done = isDownloaded(t);
+  b.classList.toggle('done', done); b.innerHTML = I.svg(done ? 'downloaded' : 'download', 22);
+  b.setAttribute('aria-label', done ? '下载过，再下载一次' : '下载到手机');
+}
+// ---------- 已下载的记录 ----------
+function fmtDate(ms) { const d = new Date(ms); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
+function renderDownloads() {
+  const ul = $('#dlList'); if (!ul) return; ul.innerHTML = '';
+  const list = downloads ? downloads.list() : [];
+  const tracks = list.map(x => x.track);
+  list.forEach((x, i) => {
+    const li = trackItem(x.track, () => playQueue(tracks, i));
+    const sub = li.querySelector('.t-sub'); if (sub) sub.textContent = x.track.artist + ' · ' + fmtDate(x.at) + '下载';
+    const k = li.querySelector('.t-dl'); if (k) k.remove();
+    const rm = document.createElement('button'); rm.className = 'icon rm'; rm.innerHTML = I.svg('close', 18); rm.setAttribute('aria-label', '删掉这条记录');
+    rm.onclick = e => { e.stopPropagation(); downloads.remove(x.track.id); renderLiked(); renderBrowse(); updateDlBtn(); };
+    li.append(rm); ul.append(li);
+  });
+  $('#dlEmpty').hidden = list.length > 0;
+}
+// ---------- 手机里的文件（你选的才能放，断网也行） ----------
+state.local = [];
+function renderLocal() {
+  const ul = $('#localList'); if (!ul) return; ul.innerHTML = '';
+  state.local.forEach((t, i) => ul.append(trackItem(t, () => playQueue(state.local, i))));
+}
+$('#filePick').onchange = e => {
+  const files = [...e.target.files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|ogg|wav|flac|aac)$/i.test(f.name));
+  state.local.forEach(t => URL.revokeObjectURL(t.audio));
+  state.local = files.map((f, i) => ({ id: 'local:' + i + ':' + f.name + ':' + f.size, name: f.name.replace(/\.[^.]+$/, ''), artist: '手机里的文件', album: '', duration: 0, image: '', audio: URL.createObjectURL(f), page: '', tags: {}, local: true }));
+  e.target.value = '';
+  renderLocal();
+  if (state.local.length) playQueue(state.local, 0);
+  else notice('没选到能放的音频文件。');
+};
+
 // ---------- 下载到手机（只给音乐人允许下载的歌，用来源网站自己的下载链接） ----------
 const canDownload = t => !!(t && t.downloadAllowed && t.download);
 function safeName(t) { return ((t.artist ? t.artist + ' - ' : '') + t.name).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.mp3'; }
 async function downloadTrack(t) {
   if (!canDownload(t)) return;
   notice('正在下载“' + t.name + '”，会存进手机的“下载”文件夹…');
+  try { if (downloads) downloads.add(t, safeName(t)); } catch (e) { /* 存不下记录也照样下载 */ }
+  renderLiked(); renderBrowse(); updateDlBtn();
   try {
     const r = await fetch(t.download);
     if (!r.ok) throw new Error('HTTP ' + r.status);

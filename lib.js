@@ -395,6 +395,21 @@
     const list = raw.map(slimSound).filter(x => x.audio && x.license);
     return { list, more: !!body.next && raw.length > 0 };
   }
+  // 在这台设备上点过下载的歌（网页看不到手机的下载文件夹，只能自己记）
+  function DownloadLog(storage) {
+    const NAME = 'jingting.downloads.v1';
+    const read = () => { try { const v = JSON.parse(storage.getItem(NAME)); return Array.isArray(v) ? v : []; } catch { return []; } };
+    const write = l => storage.setItem(NAME, JSON.stringify(l.slice(0, 500)));
+    return {
+      list: () => read(),
+      has: id => read().some(x => x.track && x.track.id === id),
+      add(track, file, now) {
+        const l = read().filter(x => x.track && x.track.id !== track.id);
+        l.unshift({ track, file, at: now || Date.now() }); write(l);
+      },
+      remove(id) { write(read().filter(x => x.track && x.track.id !== id)); },
+    };
+  }
   function SoundPrefs(storage) {
     const NAME = 'jingting.sounds.v1', FAV_NAME = 'jingting.soundFavs.v1';
     const read = () => { try { return JSON.parse(storage.getItem(NAME)) || {}; } catch { return {}; } };
@@ -423,6 +438,6 @@
     return { current: Math.cos(k * Math.PI / 2), next: Math.sin(k * Math.PI / 2), startNext: true };
   }
 
-  const Lib = { tagLabel, tagScores, topTags, fetchRecommendations, glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, encodeWav, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
+  const Lib = { tagLabel, tagScores, topTags, fetchRecommendations, glossTitle, translateTitle, TranslationCache, fetchClassics, iaTracks, commonsTracks, NOISES, GROUPS, makeNoise, encodeWav, SOUNDS, buildSoundUrl, slimSound, licenseKind, fetchSounds, SoundPrefs, DownloadLog, loopGains, CATEGORIES, BLOCKED_TAGS, buildUrl, slimTrack, hasBlockedTag, fetchTracks, Store };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lib; else root.JT = Lib;
 })(typeof window !== 'undefined' ? window : globalThis);

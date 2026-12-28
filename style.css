@@ -255,3 +255,13 @@ input[type=range].s-vol::-moz-range-thumb{background:var(--accent)}
 .brand svg{display:block;height:34px;width:auto;filter:drop-shadow(0 1px 0 rgba(0,0,0,.12))}
 #btnSettings{color:var(--muted)}
 #btnSettings .ico{width:22px;height:22px}
+
+/* 已下载 */
+.empty.small{margin:8px 0 4px;font-size:13px}
+.t-dl{flex:none;display:grid;place-items:center;color:var(--accent-text)}
+.t-dl .ico{width:16px;height:16px}
+.filepick{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--accent-text)}
+.tracks .icon.rm{width:36px;height:36px;flex:none;color:var(--muted)}
+.tracks .icon.rm .ico{width:18px;height:18px}
+.icon.dl.done{color:var(--accent-text)}
+#btnLike[hidden]{display:none}

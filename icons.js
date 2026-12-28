@@ -34,6 +34,9 @@
     next: '<path d="M5 5l9 7-9 7z" fill="currentColor" stroke="none"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor" stroke="none"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     shuffle: '<path d="M4 17h3l10-10h3M17 4l3 3-3 3M4 7h3l3 3M14 14l3 3h3M17 20l3-3-3-3"/>',
+    downloaded: '<path d="M12 4v9M8 9l4 4 4-4"/><path d="M5 17l3 3 5-5"/><path d="M15 20h4"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
   };
   const svg = (name, size, extra) => '<svg class="ico" viewBox="0 0 24 24" width="' + (size || 20) + '" height="' + (size || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + (P[name] || P.note) + '</svg>';
