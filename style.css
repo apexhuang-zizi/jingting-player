@@ -334,3 +334,12 @@ html[data-theme=forest] .bgfx i:nth-child(2){left:0;right:0;top:0;height:100%;ba
 html[data-theme=forest] .bgfx .shoot{left:0;right:0;top:0;height:100%;background:var(--motes) 30px 160px/90% auto no-repeat;animation:jt-rise 22s ease-in-out -8s infinite alternate-reverse}
 @keyframes jt-sway{from{transform:rotate(-5deg)}to{transform:rotate(4deg)}}
 @keyframes jt-rise{from{transform:translateY(0);opacity:.35}to{transform:translateY(-70px);opacity:1}}
+
+/* 列表和音效卡片的底色更透明，背景画露出来更多（顶部不变） */
+html[data-theme=night]{--list:rgba(255,255,255,.028)}
+html[data-theme=mist]{--list:rgba(255,255,255,.3)}
+html[data-theme=forest]{--list:rgba(8,26,17,.22)}
+html[data-theme=night] .tracks li,html[data-theme=mist] .tracks li,html[data-theme=forest] .tracks li,
+html[data-theme=night] .sounds li,html[data-theme=mist] .sounds li,html[data-theme=forest] .sounds li{background:var(--list)}
+html[data-theme=night] .sounds li.on,html[data-theme=mist] .sounds li.on,html[data-theme=forest] .sounds li.on{background:var(--soft)}
+.tracks li .t-name,.sounds li .s-label{text-shadow:0 0 6px var(--bg)}
