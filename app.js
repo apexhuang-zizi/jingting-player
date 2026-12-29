@@ -30,10 +30,10 @@ function coverPh(size) { const d = document.createElement('div'); d.className = 
 // ---------- 风格 ----------
 const THEME_KEY = 'jingting.theme';
 const THEMES = [
-  { id: 'night',  label: '夜空', meta: '#141b33', sw: 'linear-gradient(180deg,#141b33,#0c1020)', dot: '#cdb57e' },
-  { id: 'mist',   label: '晨雾', meta: '#f7f3ec', sw: 'linear-gradient(180deg,#f7f3ec,#efe9df)', dot: '#4d7468' },
+  { id: 'night',  label: '夜空', meta: '#0b1026', sw: 'linear-gradient(180deg,#0b1026,#1d1740)', dot: '#e2c98f' },
+  { id: 'mist',   label: '晨雾', meta: '#f7e6d6', sw: 'linear-gradient(180deg,#f7e6d6,#e2e8e1)', dot: '#5f8577' },
   { id: 'ink',    label: '水墨', meta: '#efe8d8', sw: '#efe8d8', dot: '#9b3a30' },
-  { id: 'forest', label: '森林', meta: '#14301f', sw: 'linear-gradient(180deg,#14301f,#0d1f15)', dot: '#c99a5b' },
+  { id: 'forest', label: '森林', meta: '#0c1f15', sw: 'linear-gradient(180deg,#0c1f15,#163a27)', dot: '#d4a35f' },
 ];
 function getTheme() { try { const v = localStorage.getItem(THEME_KEY); return THEMES.some(t => t.id === v) ? v : 'night'; } catch (e) { return 'night'; } }
 function applyTheme(id) {
@@ -41,6 +41,7 @@ function applyTheme(id) {
   document.documentElement.dataset.theme = t.id;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.meta;
   document.querySelectorAll('#themeList button').forEach(b => b.classList.toggle('on', b.dataset.theme === t.id));
+  window.dispatchEvent(new Event('jt-theme'));   // 让画面动效换颜色
 }
 function renderThemes() {
   const box = $('#themeList'); if (!box) return; box.innerHTML = '';

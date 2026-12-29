@@ -85,6 +85,7 @@
   }
   async function start(c) {
     if (c.busy) return;
+    if (!c.on && tooMany(c.s.label)) return;
     c.on = true; render(c);
     try {
       if (!c.list || !c.list.length) {
@@ -119,6 +120,7 @@
   async function playFav(f) {
     const s = JT.SOUNDS.find(x => x.id === f.soundId); if (!s) return;
     const c = channel(s);
+    if (!c.on && tooMany(s.label)) { showView('nature', true); refresh(); return; }
     if (!c.list) { c.list = []; c.page = 0; c.more = true; }
     let i = c.list.findIndex(x => x.id === f.clip.id);
     if (i < 0) { c.list.unshift(f.clip); i = 0; }
@@ -162,6 +164,7 @@
     return (noises[n.id] = k);
   }
   async function startNoise(k) {
+    if (!k.on && tooMany(k.n.label)) return;
     let url;
     try { url = noiseUrl(k.n.id); } catch (e) { if (k.el) k.el.querySelector('.s-credit').textContent = '这个浏览器不支持生成噪音。'; return; }
     k.players.forEach(p => { if (p.src !== url) p.src = url; p.pause(); p.currentTime = 0; p.volume = 0; p.loop = false; });
@@ -187,12 +190,13 @@
     const left = (timerEnd - Date.now()) / 1000;
     $('#timerLeft').textContent = left > 0 ? '还剩 ' + Math.ceil(left / 60) + ' 分钟' : '';
     master = Math.max(0, Math.min(1, left / TIMER_FADE));
+    if (fx) fx.level(master);
     const music = document.getElementById('audio');
     if (music) music.volume = master;
     applyNoiseVolumes();
     if (left <= 0) {
       stopAll(); if (music) { music.pause(); music.volume = 1; }
-      master = 1; timerEnd = 0; setTimerButtons(0);
+      master = 1; timerEnd = 0; setTimerButtons(0); if (fx) fx.level(1);
     }
   }
   setInterval(() => { tickTimer(); Object.values(channels).forEach(tickChannel); Object.values(noises).forEach(tickChannel); }, 200);
@@ -202,7 +206,7 @@
   document.querySelectorAll('.timer button').forEach(b => b.onclick = () => {
     const min = Number(b.dataset.min); setTimerButtons(min);
     timerEnd = min ? Date.now() + min * 60000 : 0;
-    if (!min) { master = 1; $('#timerLeft').textContent = ''; const m = document.getElementById('audio'); if (m) m.volume = 1; applyNoiseVolumes(); }
+    if (!min) { master = 1; if (fx) fx.level(1); $('#timerLeft').textContent = ''; const m = document.getElementById('audio'); if (m) m.volume = 1; applyNoiseVolumes(); }
   });
 
   // ---------- 通知栏和锁屏 ----------
@@ -231,8 +235,57 @@
     renderFavs,
   };
 
+  // ---------- 最多同时两种 ----------
+  let order = [];                       // 开的先后，画面动效照这个顺序画
+  const isOn = id => !!((channels[id] && channels[id].on) || (noises[id] && noises[id].on));
+  const activeIds = () => order.filter(isOn);
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('#toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+  function tooMany(label) {
+    const n = Object.values(channels).filter(c => c.on).length + Object.values(noises).filter(k => k.on).length;
+    if (n < 2) return false;
+    toast('最多同时放两种，先停掉一种再开“' + label + '”');
+    return true;
+  }
+
+  // ---------- 画面动效：只在自然音效页显示，手指点得穿 ----------
+  const FX_KEY = 'jingting.fx';
+  const fxCanvas = $('#fx');
+  let fx = null;
+  try { if (fxCanvas && window.JTFX) fx = window.JTFX.create(fxCanvas); } catch (e) { fx = null; }
+  function fxOn() {
+    let v = null; try { v = localStorage.getItem(FX_KEY); } catch (e) { /* 存不了就用默认 */ }
+    if (v) return v === 'on';
+    return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);   // 手机设了“减少动态效果”就默认关
+  }
+  function syncFx() {
+    if (!fx) return;
+    const ids = activeIds(), page = $('#nature');
+    const show = fxOn() && page && !page.hidden && ids.length > 0;
+    fxCanvas.hidden = !show;
+    fx.set(show ? ids : []);
+  }
+  if ($('#nature') && window.MutationObserver) new MutationObserver(syncFx).observe($('#nature'), { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('jt-theme', () => { if (fx) fx.recolor(); });
+  const fxToggle = $('#fxToggle');
+  if (fxToggle) {
+    fxToggle.checked = fxOn();
+    document.documentElement.classList.toggle('nofx', !fxToggle.checked);
+    fxToggle.onchange = () => {
+      try { localStorage.setItem(FX_KEY, fxToggle.checked ? 'on' : 'off'); } catch (e) { /* 存不了也先照办 */ }
+      document.documentElement.classList.toggle('nofx', !fxToggle.checked);
+      syncFx();
+    };
+  }
+
   // ---------- 界面 ----------
   function render(c) {
+    const id = c.s ? c.s.id : c.n.id;
+    if (c.on) { order = order.filter(x => x !== id); order.push(id); }
+    syncFx();
     if (!c.el) return;
     c.el.classList.toggle('on', c.on);
     const b = c.el.querySelector('.s-play'); b.innerHTML = window.JTIcons.svg(c.on ? 'pause' : 'play', 18); b.setAttribute('aria-label', c.on ? '暂停' : '播放');
