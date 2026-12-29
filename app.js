@@ -35,7 +35,7 @@ const THEMES = [
   { id: 'ink',    label: '水墨', meta: '#efe8d8', sw: '#efe8d8', dot: '#9b3a30' },
   { id: 'forest', label: '森林', meta: '#0c1f15', sw: 'linear-gradient(180deg,#0c1f15,#163a27)', dot: '#d4a35f' },
 ];
-function getTheme() { try { const v = localStorage.getItem(THEME_KEY); return THEMES.some(t => t.id === v) ? v : 'night'; } catch (e) { return 'night'; } }
+function getTheme() { try { const v = new URLSearchParams(location.search).get('theme') || localStorage.getItem(THEME_KEY); return THEMES.some(t => t.id === v) ? v : 'night'; } catch (e) { return 'night'; } }
 function applyTheme(id) {
   const t = THEMES.find(x => x.id === id) || THEMES[0];
   document.documentElement.dataset.theme = t.id;

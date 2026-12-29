@@ -197,8 +197,8 @@ body{background:transparent;min-height:100vh;position:relative;z-index:0}
 /* 背景画：固定在屏幕上，不随列表滚动；::before 是静的画，::after 是会慢慢动的一层 */
 body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
 body::before{background:var(--bgimg)}
-html[data-theme=night] body::before{background:var(--moon) right 6px top 92px/120px no-repeat,var(--milky) center 10%/130% auto no-repeat,var(--stars) center top/100% auto no-repeat,var(--bgimg)}
-html[data-theme=night] body::after{background:var(--stars) 37px 140px/80% auto no-repeat;opacity:.5;animation:jt-tw 5s ease-in-out infinite alternate}
+html[data-theme=night] body::before{background:var(--moon) right 6px top 92px/120px no-repeat,var(--milky) center 10%/130% auto no-repeat,var(--stars) center top/400px auto repeat,var(--bgimg)}
+html[data-theme=night] body::after{background:var(--stars) 37px 140px/320px auto repeat;opacity:.5;animation:jt-tw 5s ease-in-out infinite alternate}
 html[data-theme=mist] body::before{background:var(--hills) center bottom/100% 100% no-repeat,var(--sun) right -30px top 110px/190px no-repeat,var(--bgimg)}
 html[data-theme=mist] body::after{background:radial-gradient(60% 26px at 30% 34%,rgba(255,255,255,.85),transparent),radial-gradient(50% 22px at 75% 58%,rgba(255,255,255,.75),transparent),radial-gradient(70% 30px at 40% 80%,rgba(255,255,255,.7),transparent);filter:blur(4px);animation:jt-drift 26s ease-in-out infinite alternate}
 html[data-theme=ink] body::before{background:var(--mtn) center bottom/100% 100% no-repeat,var(--paper) 0 0/300px repeat,var(--bgimg)}
@@ -311,8 +311,8 @@ body:not(.has-player) .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .bgfx i{position:absolute;display:none}
 /* 夜空：两层星星交替闪，隔一阵划过一颗流星 */
 html[data-theme=night] .bgfx i{display:block}
-html[data-theme=night] .bgfx i:nth-child(1){inset:0;background:var(--stars) 60px 30px/90% auto no-repeat;animation:jt-tw 3.2s ease-in-out infinite alternate}
-html[data-theme=night] .bgfx i:nth-child(2){inset:0;background:var(--stars) -80px 200px/110% auto no-repeat;animation:jt-tw 4.4s ease-in-out 1.6s infinite alternate-reverse}
+html[data-theme=night] .bgfx i:nth-child(1){inset:0;background:var(--stars) 60px 30px/360px auto repeat;animation:jt-tw 3.2s ease-in-out infinite alternate}
+html[data-theme=night] .bgfx i:nth-child(2){inset:0;background:var(--stars) -80px 200px/440px auto repeat;animation:jt-tw 4.4s ease-in-out 1.6s infinite alternate-reverse}
 html[data-theme=night] .bgfx .shoot{inset:auto;left:72%;top:16%;width:150px;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.95));transform:rotate(-28deg);opacity:0;animation:jt-shoot 13s linear 3s infinite}
 @keyframes jt-shoot{0%{opacity:0;transform:rotate(-28deg) translateX(0)}1%{opacity:1}7%{opacity:0;transform:rotate(-28deg) translateX(-340px)}100%{opacity:0;transform:rotate(-28deg) translateX(-340px)}}
 /* 晨雾：两条雾带一快一慢地飘，太阳的光晕一明一暗 */
