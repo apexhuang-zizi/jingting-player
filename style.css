@@ -329,7 +329,7 @@ html[data-theme=ink] .bgfx .shoot{top:20%;left:100%;width:90px;height:40px;backg
 @keyframes jt-fly{0%{transform:translate(0,0)}50%{transform:translate(calc(-50vw - 60px),-14px)}100%{transform:translate(calc(-100vw - 120px),6px)}}
 /* 森林：垂下的叶子随风轻摆，光点慢慢往上飘、一明一暗 */
 html[data-theme=forest] .bgfx i{display:block}
-html[data-theme=forest] .bgfx i:nth-child(1){right:0;top:0;width:150px;height:120px;background:var(--leaves) right top/150px no-repeat;transform-origin:100% 0;animation:jt-sway 6s ease-in-out infinite alternate}
+html[data-theme=forest] .bgfx i:nth-child(1){right:0;top:96px;width:150px;height:120px;background:var(--leaves) right top/150px no-repeat;transform-origin:100% 0;animation:jt-sway 6s ease-in-out infinite alternate}
 html[data-theme=forest] .bgfx i:nth-child(2){left:0;right:0;top:0;height:100%;background:var(--motes) center 40px/100% auto no-repeat;animation:jt-rise 16s ease-in-out infinite alternate}
 html[data-theme=forest] .bgfx .shoot{left:0;right:0;top:0;height:100%;background:var(--motes) 30px 160px/90% auto no-repeat;animation:jt-rise 22s ease-in-out -8s infinite alternate-reverse}
 @keyframes jt-sway{from{transform:rotate(-5deg)}to{transform:rotate(4deg)}}
